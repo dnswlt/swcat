@@ -78,10 +78,13 @@ ui:
       template: |
         <table>
           <tr><th>Team</th><td>{{ .team }}</td></tr>
-          <tr><th>Cost Center</th><td>{{ .["cost-center"] }}</td></tr>
+          <tr><th>Cost Center</th><td>{{ index . "cost-center" }}</td></tr>
           <tr><th>Criticality</th><td>{{ .criticality }}</td></tr>
         </table>
 ```
+
+Keys that are not valid identifiers, such as `cost-center`, can't be
+written as `.cost-center`; look them up with `index` instead.
 
 Templates use Go's `html/template` package, which **auto-escapes** any
 data inserted via `{{ … }}`. Raw HTML in the template literal itself
