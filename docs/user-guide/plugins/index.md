@@ -36,13 +36,12 @@ The `plugins.yml` file supports environment variable expansion using the `${VAR}
 
 ```yaml
 plugins:
-  jfrog-sbom:
-    kind: JFrogXrayPlugin
-    # ...
+  my-grpc-plugin:
+    kind: GRPCPlugin
     spec:
-      jfrogUrl: ${JFROG_URL:-https://artifactory.example.com}
-      auth:
-        mavenServerId: ${JFROG_SERVER_ID}
+      address: ${MY_PLUGIN_ADDR:-localhost:50051}
+      config:
+        apiKey: ${MY_PLUGIN_API_KEY}
 ```
 
 ### Example `plugins.yml`
@@ -64,9 +63,37 @@ plugins:
 
 When a plugin's trigger matches an entity, a "zap" (lightning bolt) icon appears on the entity's detail page in the `swcat` UI. Clicking this icon:
 
-1.  Executes the applicable plugins.
-2.  Collects the generated annotations and status observations.
-3.  Saves the results into a [Sidecar Extension](../sidecar-extensions.md) file.
+1.  Executes the applicable plugins. On a System, this includes its components,
+    resources and APIs.
+2.  Saves generated annotations into a [Sidecar Extension](../sidecar-extensions.md)
+    file (skipped in read-only mode).
+3.  Saves generated status observations into the database.
+
+Status observations need a database, configured with `-database-dsn`; without
+one, they are not kept.
+
+### Scheduled execution
+
+Plugins can also run periodically for every entity, without anyone clicking.
+Scheduled runs only update status observations: annotations would require
+changing sidecar files, which only happens on a manual run.
+
+```yaml
+scheduler:
+  enabled: true
+  baseInterval: 1h    # How often each entity is processed. Default: 1h.
+  backoffFactor: 2    # After a failed run, multiply the delay by this. Default: 2.
+  backoffMax: 168h    # Never wait longer than this after failures. Default: 168h (7 days).
+  taskTimeout: 60s    # Maximum time for the plugins of one entity. Default: 60s.
+plugins:
+  # ...
+```
+
+Each entity starts at a random point within the first `baseInterval`, so
+the work is spread out. A successful run resets the delay to
+`baseInterval`. The `-disable-scheduler` flag turns the scheduler off
+regardless of `plugins.yml`. `POST /plugins/scheduler/pause` and
+`POST /plugins/scheduler/resume` pause and resume it at runtime.
 
 ## Available Plugins
 
