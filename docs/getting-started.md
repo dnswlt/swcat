@@ -40,7 +40,7 @@ make docker-stop
 ```
 
 * Docker Compose maps host 9191 to container 8080.
-* The catalog is mounted in read-write (rw) mode at `/catalog` inside the container.
+* The catalog is mounted in read-write (rw) mode at `/data` inside the container.
 
 If you want to work with your own catalog, pass its location (folder) in the
 `CATALOG_DIR` environment variable. Your configuration file and catalog files
@@ -66,7 +66,7 @@ for the environment variables to set.
 
 ### Prerequisites
 
-* Install a recent version of [Go](https://go.dev/) (>= 1.24.5).
+* Install a recent version of [Go](https://go.dev/) (>= 1.26.4).
 * Install `npm` (e.g. via [nvm](https://github.com/nvm-sh/nvm)).
 * Install [Graphviz](https://graphviz.org/download/).
 
@@ -100,12 +100,13 @@ Point your browser at <http://localhost:9191> and explore the example catalog.
 ### Prerequisites (Windows)
 
 * Install [Graphviz](https://graphviz.org/download/).
-* Download the latest binary release version `swcat-<version>.zip` from the
+* Download the latest binary release `swcat-<version>-windows-amd64.zip` from the
    [GitHub releases page](https://github.com/dnswlt/swcat/releases).
 
 ### Run swcat.exe
 
-Unpack `swcat-<version>.zip` to any folder you like and run:
+Unpack the zip to any folder you like. It contains a `swcat-<version>` folder
+with `swcat.exe` and the example catalogs. From inside that folder, run:
 
 ```bash
 swcat.exe -addr localhost:9191 -root-dir examples/flights
