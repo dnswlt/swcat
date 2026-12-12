@@ -9,6 +9,8 @@ For [API entities](../catalog/api.md) with declared `spec.versions`, the plugin 
 ## Configuration
 
 The plugin is configured in `plugins.yml` with `kind: AsyncAPIImporterPlugin`.
+It needs a connection to JFrog, which is configured on the command line: see
+[Connecting to JFrog](jfrog-xray.md#connecting-to-jfrog).
 
 ### Specification Fields
 
