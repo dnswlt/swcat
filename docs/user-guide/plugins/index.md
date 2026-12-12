@@ -70,7 +70,8 @@ When a plugin's trigger matches an entity, a "zap" (lightning bolt) icon appears
 3.  Saves generated status observations into the database.
 
 Status observations need a database, configured with `-database-dsn`; without
-one, they are not kept.
+one, they are not kept. Groups cannot hold status observations: a plugin that
+returns any for a Group fails.
 
 ### Scheduled execution
 

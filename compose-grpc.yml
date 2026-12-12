@@ -10,10 +10,16 @@ services:
       - "9191:8080"
     volumes:
       - ${CATALOG_DIR:-./examples/flights}:/data:rw
+      # Plugins report their results as status observations, which swcat keeps
+      # in this database; without one, they are discarded. ./data is gitignored.
+      # Create it before the first run (mkdir -p data), or Docker creates it
+      # owned by root and swcat, running as you, cannot write to it.
+      - ./data:/db:rw
     user: "${UID}:${GID}"
     environment:
       - SWCAT_ADDR=${SWCAT_ADDR:-0.0.0.0:8080}
       - SWCAT_ROOT_DIR=/data
+      - SWCAT_DATABASE_DSN=/db/swcat.db
       - SWCAT_GRPC_PLUGIN_ADDR=grpc-plugin-server:50051
     depends_on:
       - grpc-plugin-server

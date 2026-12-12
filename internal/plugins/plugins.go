@@ -278,6 +278,10 @@ func (r *Registry) Run(ctx context.Context, repoProvider RepositoryProvider, e c
 		if len(res.Annotations) > 0 {
 			maps.Copy(annotations, res.Annotations)
 		}
+		if (len(res.Observations) > 0 || len(res.RemovedObservations) > 0) && !catalog.HasStatus(e) {
+			// Fail rather than report success: the observations would be dropped.
+			return fmt.Errorf("plugin %s returned status observations, but %s entities cannot hold any", name, e.GetKind())
+		}
 		// Apply this plugin's removals first, then its writes — a plugin that
 		// both removes and writes the same key (a refresh) ends up with the
 		// write. Across plugins, last-writer-wins for the same key.

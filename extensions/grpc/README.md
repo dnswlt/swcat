@@ -51,6 +51,12 @@ plugins:
         name: world
 ```
 
+Plugins report their results as status observations, which `swcat` stores in
+its database. Start `swcat` with `-database-dsn` (e.g. `-database-dsn data/swcat.db`),
+or the results are discarded. `compose-grpc.yml` in the repository root does
+this for you. Group entities cannot hold observations, so a plugin that returns
+any for a Group fails.
+
 ### Dispatching Logic
 
 The server dispatches incoming requests to a `Plugin` implementation based on the following priority:

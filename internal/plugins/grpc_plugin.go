@@ -2,12 +2,15 @@ package plugins
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/dnswlt/swcat/internal/catalog"
+	catalog_pb "github.com/dnswlt/swcat/internal/catalog/pb"
 	plugin_pb "github.com/dnswlt/swcat/internal/plugins/pb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -32,6 +35,10 @@ type GRPCPlugin struct {
 	conn     *grpc.ClientConn
 	connOnce sync.Once
 	connErr  error
+
+	// dialOptions are added to the connection's options. Tests use them to
+	// connect to an in-memory server instead of a network address.
+	dialOptions []grpc.DialOption
 }
 
 // GRPCPluginOutput implements the FilesReturnValue interface.
@@ -62,7 +69,8 @@ func newGRPCPlugin(name string, specYaml *yaml.Node) (*GRPCPlugin, error) {
 
 func (p *GRPCPlugin) getConn() (*grpc.ClientConn, error) {
 	p.connOnce.Do(func() {
-		conn, err := grpc.NewClient(p.spec.Address, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		opts := append([]grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}, p.dialOptions...)
+		conn, err := grpc.NewClient(p.spec.Address, opts...)
 		if err != nil {
 			p.connErr = fmt.Errorf("failed to connect to gRPC plugin server at %s: %w", p.spec.Address, err)
 			return
@@ -131,13 +139,62 @@ func (p *GRPCPlugin) Execute(ctx context.Context, entity catalog.Entity, args *P
 		annotations[k] = v.AsInterface()
 	}
 
+	observations, err := p.observationsFromPB(resp.GetObservations(), time.Now())
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range resp.GetRemovedObservations() {
+		if !catalog.IsValidObservationKey(k) {
+			return nil, fmt.Errorf("remote plugin returned invalid removed observation key %q", k)
+		}
+	}
+
 	output := &GRPCPluginOutput{
 		generatedFiles: generatedFiles,
 		annotations:    annotations,
 	}
 
 	return &PluginResult{
-		Annotations: annotations,
-		ReturnValue: output,
+		Annotations:         annotations,
+		Observations:        observations,
+		RemovedObservations: resp.GetRemovedObservations(),
+		ReturnValue:         output,
 	}, nil
+}
+
+// observationsFromPB validates the observations a remote plugin returned and
+// converts them, filling in the producer and timestamp the plugin left empty.
+// One invalid observation fails the whole response, so that a plugin bug is
+// reported rather than half applied.
+func (p *GRPCPlugin) observationsFromPB(obs map[string]*catalog_pb.Observation, now time.Time) (map[string]catalog.Observation, error) {
+	if len(obs) == 0 {
+		return nil, nil
+	}
+	result := make(map[string]catalog.Observation, len(obs))
+	for k, o := range obs {
+		if !catalog.IsValidObservationKey(k) {
+			return nil, fmt.Errorf("remote plugin returned invalid observation key %q", k)
+		}
+		if o.GetUpdatedAt() != nil {
+			// An out-of-range time would be stored, but could not be read back,
+			// and that would fail loading all observations of the entity.
+			if err := o.GetUpdatedAt().CheckValid(); err != nil {
+				return nil, fmt.Errorf("remote plugin returned observation %q with invalid updated_at: %v", k, err)
+			}
+		}
+		v := catalog.ObservationFromPB(o)
+		// Checked after conversion: a Value message with no kind set is not nil,
+		// but converts to no JSON at all.
+		if len(v.Value) == 0 || !json.Valid(v.Value) {
+			return nil, fmt.Errorf("remote plugin returned observation %q without a value", k)
+		}
+		if v.Producer == "" {
+			v.Producer = p.name
+		}
+		if v.UpdatedAt.IsZero() {
+			v.UpdatedAt = now
+		}
+		result[k] = v
+	}
+	return result, nil
 }

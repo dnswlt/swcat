@@ -2031,14 +2031,11 @@ func (s *Server) updateAnnotationValue(w http.ResponseWriter, r *http.Request, e
 }
 
 // mergeAndStoreObservation merges observation under key into entity and
-// persists the entity's full observation set to the database. It acquires the
-// server write lock, writes an HTTP error response on failure, and reports
-// whether the update succeeded.
+// persists it to the database. It acquires the server write lock, writes an
+// HTTP error response on failure, and reports whether the update succeeded.
 //
-// StoreObservations replaces all rows for the entity with its current in-memory
-// observations, so we must merge before storing. There is no need to clear
-// storeDataMap afterwards: MergeObservations updates the in-memory entity in the
-// cached repo, so the change is immediately visible.
+// There is no need to clear storeDataMap afterwards: MergeObservations updates
+// the in-memory entity in the cached repo, so the change is immediately visible.
 func (s *Server) mergeAndStoreObservation(w http.ResponseWriter, r *http.Request, data *storeData, entity catalog.Entity, key string, observation catalog.Observation) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -2050,7 +2047,8 @@ func (s *Server) mergeAndStoreObservation(w http.ResponseWriter, r *http.Request
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	if err := database.StoreObservations(ctx, s.db, entity); err != nil {
+	set := map[string]catalog.Observation{key: observation}
+	if err := database.UpdateObservations(ctx, s.db, entity.GetRef().String(), set, nil); err != nil {
 		http.Error(w, "Failed to store observation", http.StatusInternalServerError)
 		log.Printf("Failed to store observation %q for %s: %v", key, entity.GetRef(), err)
 		return false
@@ -2164,9 +2162,7 @@ func (s *Server) deleteObservation(w http.ResponseWriter, r *http.Request, entit
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Remove from the in-memory entity, then persist the remaining set.
-	// StoreObservations rewrites all rows for the entity from its current
-	// in-memory observations, so we must delete before storing.
+	// Remove from the in-memory entity and from the database.
 	if !catalog.DeleteObservations(entity, []string{key}) {
 		http.Error(w, "Entity kind does not support status observations", http.StatusBadRequest)
 		return
@@ -2174,7 +2170,7 @@ func (s *Server) deleteObservation(w http.ResponseWriter, r *http.Request, entit
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	if err := database.StoreObservations(ctx, s.db, entity); err != nil {
+	if err := database.UpdateObservations(ctx, s.db, entity.GetRef().String(), nil, []string{key}); err != nil {
 		http.Error(w, "Failed to delete observation", http.StatusInternalServerError)
 		log.Printf("Failed to delete observation %q for %s: %v", key, ref, err)
 		return

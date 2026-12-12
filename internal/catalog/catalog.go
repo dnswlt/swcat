@@ -500,6 +500,12 @@ func entityStatusPtr(e Entity) *atomic.Pointer[Status] {
 	return nil
 }
 
+// HasStatus reports whether e's kind can hold status observations.
+// Groups cannot.
+func HasStatus(e Entity) bool {
+	return entityStatusPtr(e) != nil
+}
+
 // CopyStatus sets the status of e to a copy of s.
 func CopyStatus(e Entity, s *Status) {
 	p := entityStatusPtr(e)

@@ -45,6 +45,20 @@ message ExecuteResponse {
   // Files generated or extracted by the plugin.
   repeated GeneratedFile files = 3;
 
-  // Annotations to be added to the entity.
-  map<string, google.protobuf.Value> annotations = 4;
+  // Annotations to be added to the entity, written to the sidecar file next to
+  // its YAML.
+  //
+  // Deprecated: use observations. Sidecar files are being phased out.
+  map<string, google.protobuf.Value> annotations = 4 [deprecated = true];
+
+  // Status observations to set on the entity, keyed by observation key (which
+  // follows annotation key syntax, e.g. "my-plugin/result"). An observation
+  // with the same key replaces the existing one; other observations are left
+  // alone. value is required. producer defaults to the plugin name from
+  // plugins.yml, and updated_at to the time swcat received the response.
+  map<string, swcat.catalog.v1.Observation> observations = 5;
+
+  // Keys of observations to remove from the entity, e.g. a lint finding that
+  // no longer applies. Removing a key the entity does not have is not an error.
+  repeated string removed_observations = 6;
 }

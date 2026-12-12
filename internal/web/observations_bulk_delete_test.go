@@ -175,12 +175,10 @@ func deletedEqual(a, b deletedObservations) bool {
 func TestBulkDeleteObservations_EntityNotInCatalog(t *testing.T) {
 	s := newObservationsTestServer(t)
 	seedObservations(t, s)
-	gone := &catalog.Component{Metadata: &catalog.Metadata{Name: "gone"}, Spec: &catalog.ComponentSpec{}}
-	catalog.MergeObservations(gone, map[string]catalog.Observation{
+	if err := database.UpdateObservations(t.Context(), s.db, "component:gone", map[string]catalog.Observation{
 		"swcat-deps/tool-a": {Value: json.RawMessage(`1`), Producer: "test"},
-	})
-	if err := database.StoreObservations(t.Context(), s.db, gone); err != nil {
-		t.Fatalf("StoreObservations: %v", err)
+	}, nil); err != nil {
+		t.Fatalf("UpdateObservations: %v", err)
 	}
 
 	_, body := bulkDelete(t, s, "key=swcat-deps/tool-a")

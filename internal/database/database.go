@@ -118,15 +118,16 @@ func LoadObservations(ctx context.Context, db *sql.DB, entityRef string) (map[st
 	return observations, nil
 }
 
-// StoreObservations replaces all status observations for e in db with the
-// observations currently in e's Status. Existing rows for e are removed,
-// even when e has no observations. The whole operation runs in a single
+// UpdateObservations deletes the removed keys and then writes set for
+// entityRef, inserting new keys and replacing existing ones. The entity's other
+// observations are left untouched, so callers persist exactly what they
+// changed, whatever the in-memory entity happens to hold: an entity loaded from
+// a non-default ref, for one, has no observations in memory at all. A key in
+// both set and removed ends up set. The whole operation runs in a single
 // transaction.
-func StoreObservations(ctx context.Context, db *sql.DB, e catalog.Entity) error {
-	entityRef := e.GetRef().String()
-	var obs map[string]catalog.Observation
-	if status := e.GetStatus(); status != nil {
-		obs = status.Observations
+func UpdateObservations(ctx context.Context, db *sql.DB, entityRef string, set map[string]catalog.Observation, removed []string) error {
+	if len(set) == 0 && len(removed) == 0 {
+		return nil
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -134,28 +135,36 @@ func StoreObservations(ctx context.Context, db *sql.DB, e catalog.Entity) error 
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM status_observations WHERE entity_id = ?`, entityRef); err != nil {
-		return fmt.Errorf("delete observations: %w", err)
+	for _, key := range removed {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM status_observations WHERE entity_id = ? AND key = ?`, entityRef, key); err != nil {
+			return fmt.Errorf("delete observation %q: %w", key, err)
+		}
 	}
 
-	if len(obs) > 0 {
-		const insert = `INSERT INTO status_observations
-			(entity_id, key, value, producer, updated_at, version, meta) VALUES (?, ?, ?, ?, ?, ?, ?)`
-		stmt, err := tx.PrepareContext(ctx, insert)
+	if len(set) > 0 {
+		const upsert = `INSERT INTO status_observations
+			(entity_id, key, value, producer, updated_at, version, meta) VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (entity_id, key) DO UPDATE SET
+				value = excluded.value,
+				producer = excluded.producer,
+				updated_at = excluded.updated_at,
+				version = excluded.version,
+				meta = excluded.meta`
+		stmt, err := tx.PrepareContext(ctx, upsert)
 		if err != nil {
-			return fmt.Errorf("prepare insert: %w", err)
+			return fmt.Errorf("prepare upsert: %w", err)
 		}
 		defer stmt.Close()
 
-		for key, o := range obs {
+		for key, o := range set {
 			if _, err := stmt.ExecContext(ctx,
 				entityRef, key, string(o.Value), o.Producer,
 				o.UpdatedAt.UTC().Format(time.RFC3339Nano),
 				o.Version,
 				JSON[map[string]string]{V: o.Meta},
 			); err != nil {
-				return fmt.Errorf("insert observation %q: %w", key, err)
+				return fmt.Errorf("write observation %q: %w", key, err)
 			}
 		}
 	}

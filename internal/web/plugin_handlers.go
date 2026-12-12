@@ -92,7 +92,8 @@ func (s *Server) runPlugins(w http.ResponseWriter, r *http.Request, entityRef st
 		catalog.MergeObservations(res.entity, res.result.Observations)
 		if s.db != nil {
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			err := database.StoreObservations(ctx, s.db, res.entity)
+			err := database.UpdateObservations(ctx, s.db, res.entity.GetRef().String(),
+				res.result.Observations, res.result.RemovedObservations)
 			cancel()
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("%s: %v", res.entity.GetRef(), err))

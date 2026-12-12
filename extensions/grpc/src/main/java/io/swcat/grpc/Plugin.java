@@ -14,7 +14,7 @@ public interface Plugin {
      * Executes the plugin logic for a given request.
      *
      * @param request The execution request containing the entity and configuration.
-     * @return The execution response containing annotations and generated files.
+     * @return The execution response containing status observations and generated files.
      */
     ExecuteResponse execute(ExecuteRequest request);
 }
