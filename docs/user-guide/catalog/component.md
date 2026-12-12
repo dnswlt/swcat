@@ -9,6 +9,10 @@ The `spec` of a `Component` entity has the following fields:
 * `lifecycle` - *required* - The lifecycle state of the component (e.g., "production", "experimental").
 * `owner` - *required* - An [entity reference](./entity-references.md) to the owner of the component (e.g., `group:my-team`).
 * `system` - *required* - An [entity reference](./entity-references.md) to the system that the component belongs to.
+* `subcomponentOf` - *optional* - An [entity reference](./entity-references.md)
+    to the component that this component is a part of. It must be a Component,
+    and `system` is still required. Inherited annotations and labels are looked
+    up in the parent component before the system.
 * `providesApis` - *optional* - A list of [entity references](./entity-references.md)
     to APIs that are provided by this component.
 * `consumesApis` - *optional* - A list of [entity references](./entity-references.md)

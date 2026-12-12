@@ -6,6 +6,9 @@
 The `spec` of a `Domain` entity has the following fields:
 
 * `owner` - *required* - An [entity reference](./entity-references.md) to the owner of the domain (e.g., `group:my-team`).
+* `subdomainOf` - *optional* - An [entity reference](./entity-references.md) to
+    the domain that this domain is a part of. Inherited annotations and labels
+    are looked up there next.
 * `type` - *optional* - The type of domain.
 
 Example:
