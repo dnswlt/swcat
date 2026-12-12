@@ -6,7 +6,7 @@ The `swcat` linter helps you maintain a clean and consistent catalog by automati
 
 ## Available Linting Features
 
-`swcat` provides four distinct ways to lint your catalog:
+`swcat` provides these ways to lint your catalog:
 
 ### 1. CEL Rules (Entity Validation)
 
@@ -30,17 +30,39 @@ Kubernetes) that are not yet registered in your catalog. This helps you ensure
 that everything running in production has a corresponding entity and owner in
 the catalog.
 
-### 4. Bitbucket Scan (Repository Matching)
+### 4. Kubernetes Scan (Workload Matching)
+
+The [Kubernetes scanner](kubernetes.md) lists the workloads in a cluster's
+namespaces and reports those that no Component in the catalog describes. It
+needs no Prometheus, only access to the cluster's API server.
+
+### 5. Bitbucket Scan (Repository Matching)
 
 The [Bitbucket scanner](bitbucket.md) looks for specific files (like `pom.xml`,
 `package.json`, or API definitions) in your source code repositories that should
 have a corresponding entity in the catalog. This ensures that your catalog
 remains in sync with your codebase.
 
+### 6. Findings from plugins and other tools
+
+Plugins and external tools can report findings for an entity by writing a
+[status observation](../json-api.md#status-observations) whose key starts with
+`swcat-lint/finding-`, such as the [JFrog Xray](../plugins/jfrog-xray.md) and
+[AsyncAPI](../plugins/asyncapi.md) plugins do. To show them as findings, set
+`checkStatus: true` in `lint.yml`.
+
+The observation's value is a JSON object with a `message` and, optionally, a
+`severity` (`error`, `warn` or `info`; default `info`). Any other value is shown
+as the message as it is. The observation key is the finding's rule name.
+
+```json
+{"message": "Dependencies found in BOM, but missing in entity: ...", "severity": "warn"}
+```
+
 ## Viewing Findings
 
 When an entity violates a rule or a missing entity is identified, `swcat` displays the findings in several ways:
 
-1.  **Global Lint Findings Page:** Click the "Bug" icon in the top navigation bar to see a report of all findings in the catalog, grouped by Owner and System. Note that external scans (Prometheus, Bitbucket) are run on-demand when you click the "Run Scan" button on this page.
+1.  **Global Lint Findings Page:** Click the "Bug" icon in the top navigation bar to see a report of all findings in the catalog, grouped by Owner and System. Note that external scans (Kubernetes, Prometheus, Bitbucket) are run on-demand when you click the "Run Scan" button on this page.
 2.  **Entity Detail Page:** For entity-specific findings, including CEL and observed-dependency warnings, a small indicator icon (yellow exclamation mark) appears in the top toolbar next to the entity's kind. Detailed findings are shown at the bottom of the page.
 3.  **Search:** You can find entities with lint findings using the `lint` search property (e.g., `lint:error` or `lint:dependency-candidate`).

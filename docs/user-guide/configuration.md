@@ -7,6 +7,7 @@ It expects the following files and directories to be present under the data root
 * `swcat.yml`: The main configuration file (optional).
 * `plugins.yml`: The plugins configuration file (optional).
 * `lint.yml`: The linting rules configuration file (optional).
+* `kube.yml`: The namespaces for the [Kubernetes scan](linting/kubernetes.md) (optional).
 
 You specify the data root directory via the `-root-dir` command line flag (for local storage)
 or the `-git-root-dir` flag (when using a git repository as storage). See

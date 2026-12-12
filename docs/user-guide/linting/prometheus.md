@@ -33,7 +33,7 @@ The scanner itself is configured in the `prometheus` section of your `lint.yml` 
 | `workloadNameLabel` | `string` | The label in the query result that contains the workload name (e.g., `app` or `container`). |
 | `displayLabels` | `list` | Labels from the query result to display in the UI (e.g., `namespace`, `cluster`). Each item should have `key` and `label`. |
 | `showMetrics` | `boolean` | Whether to show the numeric value of the metric in the findings UI. |
-| `excludedWorkloads` | `list` | List of workload names to ignore. |
+| `excludedWorkloads` | `list` | Regular expressions for workload names to ignore. Each must match the whole name. |
 | `workloadNameAnnotation`| `string` | The entity annotation used to match against the workload name. Defaults to `app.kubernetes.io/name`. |
 
 ### Example `lint.yml`
@@ -57,10 +57,12 @@ prometheus:
 
 ## Matching Entities
 
-For each workload found in Prometheus, `swcat` tries to find a matching entity in the catalog:
+For each workload found in Prometheus, `swcat` tries to find matching Components in the catalog:
 
-1.  **By Name:** First, it checks if an entity's name (or `metadata.name`) matches the workload name exactly.
-2.  **By Annotation:** If no match is found by name, it checks if any entity has an annotation that matches the workload name. By default, it looks for the `app.kubernetes.io/name` annotation (this can be changed via `workloadNameAnnotation` in `lint.yml`).
+1.  **By Name:** A Component in the default namespace whose name equals the workload name.
+2.  **By Annotation:** Any Component with an annotation whose value equals the workload name. By default, this is the `app.kubernetes.io/name` annotation (this can be changed via `workloadNameAnnotation` in `lint.yml`).
+
+If several Components match, all of them are shown.
 
 ### Example with Annotation
 
