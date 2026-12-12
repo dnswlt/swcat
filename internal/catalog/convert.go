@@ -411,16 +411,16 @@ func NewGroupSpecFromAPI(g *api.GroupSpec) (*GroupSpec, error) {
 	if g == nil {
 		return nil, fmt.Errorf("GroupSpec is nil")
 	}
-	if g.Profile == nil {
-		return nil, fmt.Errorf("GroupSpecProfile is nil")
+	// The profile is optional. An empty one spares callers the nil checks.
+	profile := &GroupSpecProfile{}
+	if g.Profile != nil {
+		profile.DisplayName = g.Profile.DisplayName
+		profile.Email = g.Profile.Email
+		profile.Picture = g.Profile.Picture
 	}
 	spec := &GroupSpec{
-		Type: g.Type,
-		Profile: &GroupSpecProfile{
-			DisplayName: g.Profile.DisplayName,
-			Email:       g.Profile.Email,
-			Picture:     g.Profile.Picture,
-		},
+		Type:    g.Type,
+		Profile: profile,
 		Members: make([]string, len(g.Members)),
 	}
 	copy(spec.Members, g.Members)

@@ -376,3 +376,18 @@ func TestNewGroupFromAPI(t *testing.T) {
 		t.Errorf("NewGroupFromAPI() mismatch (-want +got):\n%s", diff)
 	}
 }
+
+// The profile is optional: a group without one gets an empty profile.
+func TestNewGroupFromAPI_NoProfile(t *testing.T) {
+	got, err := NewGroupFromAPI(&api.Group{
+		Kind:     "Group",
+		Metadata: &api.Metadata{Name: "my-group"},
+		Spec:     &api.GroupSpec{Type: "team"},
+	})
+	if err != nil {
+		t.Fatalf("NewGroupFromAPI() error = %v", err)
+	}
+	if diff := cmp.Diff(&GroupSpecProfile{}, got.Spec.Profile); diff != "" {
+		t.Errorf("Profile mismatch (-want +got):\n%s", diff)
+	}
+}
