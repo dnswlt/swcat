@@ -7,6 +7,22 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-12
+
+### Upgrade notes
+
+- **Sidecar files (`*.ext.json`) are no longer read or written.** Plugins
+  report their results as status observations, which `swcat` keeps in its
+  database. Annotations that exist only in sidecar files are no longer loaded:
+  move any you still need into the catalog YAML.
+- **gRPC plugins that set the `annotations` field (4) of `ExecuteResponse` must
+  be updated** to return `observations` instead. `swcat` ignores the field, so
+  their annotations are dropped without an error.
+- **The annotation endpoint is gone.** Tools that used
+  `POST /catalog/entities/{entityRef}/annotations/{annotationKey}` should write
+  [status observations](https://dnswlt.github.io/swcat/user-guide/json-api/#status-observations)
+  instead.
+
 ### Added
 
 - gRPC plugins can report status observations, and remove them, in the new
@@ -16,19 +32,14 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ### Removed
 
-- Sidecar files (`*.ext.json`) are no longer read or written. Plugins report
-  their results as status observations, which `swcat` keeps in its database.
-  Annotations that only exist in sidecar files are no longer loaded: move any
-  you still need into the catalog YAML.
-- The `POST /catalog/entities/{entityRef}/annotations/{annotationKey}` endpoint,
-  which wrote to sidecar files. Use
-  [status observations](https://dnswlt.github.io/swcat/user-guide/json-api/#status-observations)
-  instead.
-- The `annotations` field (4) of the gRPC `ExecuteResponse`. **Update gRPC
-  plugins that set it** to return `observations` instead: `swcat` ignores the
-  field, so their annotations are dropped without an error.
+- Sidecar files, the annotation endpoint, and the `annotations` field of the
+  gRPC `ExecuteResponse` (see the upgrade notes).
 - The `target` setting of `TimestampPlugin`. It always writes a status
   observation; the setting is ignored in existing configs.
+
+### Fixed
+
+- Groups without a `profile` failed to load, although the field is optional.
 
 ## [0.18.3] - 2026-11-15
 
@@ -161,7 +172,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   the importer.
 - Diagrams with system boundaries lay out the same way on every render.
 
-[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.18.3...HEAD
+[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/dnswlt/swcat/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/dnswlt/swcat/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/dnswlt/swcat/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/dnswlt/swcat/compare/v0.18.0...v0.18.1
