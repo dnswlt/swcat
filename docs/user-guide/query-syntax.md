@@ -28,7 +28,8 @@ This will find all entities with "gateway" in their title.
 The following attributes are available for filtering:
 
 * `*`: Full-text search across all fields (`*:'some thing'`, `*:foo`).
-* `meta`: Search in all metadata fields (name, namespace, title, description, labels, annotations, tags, links).
+* `meta`: Search in all metadata fields (name, namespace, title, description, labels, annotations, tags, links)
+    and in status observations (keys and values).
 * `kind`: The entity kind (e.g., `component`, `api`, `system`).
 * `name`: The name of the entity.
 * `namespace`: The namespace of the entity.
@@ -37,6 +38,10 @@ The following attributes are available for filtering:
 * `tag`: A tag associated with the entity.
 * `label`: A label associated with the entity (searches in `key=value`).
 * `annotation`: An annotation associated with the entity (searches in `key=value`).
+* `status`: A [status observation](json-api.md#status-observations) of the entity
+    (searches in `key=value`, where `value` is the observation's JSON). For example,
+    `status:my-plugin/health` finds entities that have that observation, and
+    `status~'my-plugin/health=.*"green"'` those where it contains `"green"`.
 * `owner`: The owner of the entity.
 * `system`: The system that the entity is a part of (for components, apis, resources).
 * `domain`: The domain that the entity is a part of (for systems, components, apis, resources).
@@ -56,6 +61,11 @@ The following attributes are available for filtering:
     For example, `rel:'component:my-service'` will find the owner,
     the system it belongs to, and any APIs it provides or consumes.
 * `lint`: A linting violation severity (`error`, `warn`, `info`) or rule name.
+    Available when linting is configured.
+
+Values containing spaces or any of `( ) [ ] ! : ' " ~ =` must be quoted with
+single or double quotes, e.g. `label:'team=payments'`. There are no escape
+sequences: a value containing `'` is quoted with `"`, and vice versa.
 
 ## Operators
 
