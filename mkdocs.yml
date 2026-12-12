@@ -47,7 +47,7 @@ nav:
       - 'CEL Rules': 'user-guide/linting/cel.md'
       - 'Observed dependencies': 'user-guide/linting/observed-dependencies.md'
       - 'Prometheus Scan': 'user-guide/linting/prometheus.md'
-      - 'Kubernetes Scan': 'user-guide/linting/kubernetes.md'
+      - 'Kubernetes Scan (experimental)': 'user-guide/linting/kubernetes.md'
       - 'Bitbucket Scan': 'user-guide/linting/bitbucket.md'
     - 'Remote catalogs': 'user-guide/remote-catalog.md'
     - 'Query syntax': 'user-guide/query-syntax.md'

@@ -1,5 +1,11 @@
 # Kubernetes Scan
 
+!!! warning "Experimental"
+    The Kubernetes scan is experimental and may change. It is not included in
+    the released binaries or the Docker image: `swcat` must be built with
+    `go build -tags kube ./cmd/swcat`. Other builds log "kubernetes support is
+    disabled in this build" at startup and run without the scan.
+
 The Kubernetes scanner lists the workloads running in a cluster and reports
 those that no Component in the catalog describes. Unlike the
 [Prometheus scan](prometheus.md), it asks the cluster's API server directly.

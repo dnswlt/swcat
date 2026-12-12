@@ -44,7 +44,7 @@ pages of the features that use them.
 | `-prometheus-url` | | Base URL of a Prometheus or Thanos API for the [Prometheus scan](linting/prometheus.md). |
 | `-prometheus-timeout` | `30s` | Maximum time to wait for Prometheus queries. |
 | `-bitbucket-url` | | Base URL of a Bitbucket Data Center instance for the [Bitbucket scan](linting/bitbucket.md). |
-| `-kube-kubeconfig` | | Path to a kubeconfig file for the [Kubernetes scan](linting/kubernetes.md). |
+| `-kube-kubeconfig` | | Path to a kubeconfig file for the [Kubernetes scan](linting/kubernetes.md) (experimental; needs a build with `-tags kube`). |
 | `-kube-context` | | The kubeconfig context to use. Defaults to the file's current context. |
 | `-kube-in-cluster` | `false` | Use the service account of the pod `swcat` runs in, instead of a kubeconfig. |
 

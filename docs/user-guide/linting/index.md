@@ -30,11 +30,12 @@ Kubernetes) that are not yet registered in your catalog. This helps you ensure
 that everything running in production has a corresponding entity and owner in
 the catalog.
 
-### 4. Kubernetes Scan (Workload Matching)
+### 4. Kubernetes Scan (Workload Matching, experimental)
 
 The [Kubernetes scanner](kubernetes.md) lists the workloads in a cluster's
 namespaces and reports those that no Component in the catalog describes. It
-needs no Prometheus, only access to the cluster's API server.
+needs no Prometheus, only access to the cluster's API server. It is
+experimental and only available in builds made with `-tags kube`.
 
 ### 5. Bitbucket Scan (Repository Matching)
 
