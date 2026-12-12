@@ -103,6 +103,76 @@ entities.
 For more details on the query syntax, refer to the
 [Search query syntax](../user-guide/query-syntax.md) page.
 
+## Lint findings and scans
+
+`POST /catalog/findings` returns the lint findings of entities and, on request,
+the results of the catalog-wide [linting](linting/index.md) scans. An empty
+body returns the lint findings of all entities:
+
+```bash
+curl -X POST 'http://localhost:9191/catalog/findings'
+```
+
+The request body is a JSON object; all fields are optional:
+
+| Field | Description |
+| :--- | :--- |
+| `lint.query` | Only report findings for entities matching this [query](query-syntax.md). |
+| `lint.skip` | Leave the lint findings out. |
+| `scans` | The scans to run: `SCAN_PROMETHEUS_WORKLOADS`, `SCAN_KUBE_WORKLOADS`, `SCAN_BITBUCKET_FILES`, `SCAN_LINK_CHECK`. Each contacts an external system, so none run unless listed. |
+| `prometheusWorkloads.untrackedOnly` | Only report workloads no Component describes. |
+| `kubeWorkloads.untrackedOnly` | Likewise for Kubernetes workloads. |
+| `bitbucketFiles.untrackedOnly` | Only report files that matched no entity. |
+| `bitbucketFiles.refresh` | Search Bitbucket again instead of using the cached results. |
+| `linkCheck.brokenOnly` | Only report links that are confirmed to be broken. |
+
+Options for a scan that is not listed in `scans` are rejected, as are unknown
+fields, so that a typo does not silently change the result.
+
+```bash
+curl -X POST 'http://localhost:9191/catalog/findings' \
+     -H 'Content-Type: application/json' \
+     -d '{
+           "lint": {"query": "owner=team-alpha"},
+           "scans": ["SCAN_KUBE_WORKLOADS"],
+           "kubeWorkloads": {"untrackedOnly": true}
+         }'
+```
+
+The response has one section per requested part: `lint`, `prometheusWorkloads`,
+`kubeWorkloads`, `bitbucketFiles`, `linkCheck`. Each section has a `status`
+whose `state` is `STATE_OK`, `STATE_NOT_CONFIGURED` (e.g. no Kubernetes
+connection) or `STATE_FAILED` (with an `error`). Sections are independent: one
+failing does not affect the others. An empty result means nothing was found
+only if the state is `STATE_OK`.
+
+```json
+{
+  "lint": {
+    "status": {"state": "STATE_OK"},
+    "findings": [
+      {
+        "entity": {"kind": "Component", "namespace": "default", "name": "my-service"},
+        "ruleName": "has-description",
+        "severity": "warn",
+        "message": "The entity should have a non-empty description."
+      }
+    ]
+  },
+  "kubeWorkloads": {
+    "status": {"state": "STATE_OK"},
+    "workloads": [
+      {"kind": "Deployment", "name": "legacy-batch", "namespace": "default"}
+    ]
+  }
+}
+```
+
+Workloads list the entities that claim them in `matchedEntities`; it is absent
+for untracked ones. The full message definitions are in
+[catalog.proto](https://github.com/dnswlt/swcat/blob/main/proto/swcat/catalog/v1/catalog.proto)
+(`FindingsRequest` and `FindingsResponse`).
+
 ## Updating annotations
 
 You can update an entity's annotations using a `POST` request to
