@@ -34,6 +34,9 @@ The `catalog` section allows you to configure repository-specific settings.
     * `{{ .System }}` and `{{ .Domain }}` for the related entities, where
         applicable (e.g., `{{ .System.Metadata.Name }}`).
 
+    Besides `url` and `title`, an entry can set `icon` and `type`, which work as
+    they do for [links in metadata](catalog/metadata.md).
+
 * `starlarkLinks`: A list of Starlark programs that generate zero or more links
     for entities matching a filter. Each entry has a `filter` using the existing
     [query syntax](query-syntax.md) and a `file` path relative to `swcat.yml`.
@@ -78,12 +81,18 @@ The `svg` section allows you to customize the appearance of the generated SVG di
     * `types`: Maps entity types to specific colors.
 * `showParentSystem`: If true, includes the parent system in the labels of component, resource, and API entities.
 * `showVersionAsLabel`: If true, shows the API version in consumed/provided API references if no explicit label is present.
+* `normalEdgeMinLen`: The minimum edge length (graphviz `minlen`) in standard
+    graph views. Default: `3`.
+* `compactEdgeMinLen`: The minimum edge length in dense graph views (a system's
+    internal view, ad-hoc graphs, a component with expanded APIs). Default: `1`.
 
 ## UI Configuration
 
 The `ui` section allows for customizing the user interface.
 
 * `annotationBasedContent`: Defines custom sections on entity detail pages based on annotations. See [Custom Content](custom-content.md) for details.
+* `statusBasedContent`: The same for [status observations](json-api.md#status-observations),
+    such as those that plugins write. See [Custom Content](custom-content.md#status-based-content).
 * `helpLinks`: An optional list of custom help links (each with `title` and `url`) displayed in the footer.
 
 ## Example Configuration
@@ -94,10 +103,11 @@ ui:
   # Define custom sections in entity detail pages based on annotations.
   annotationBasedContent:
     # Show solace topics, annotated as a JSON list in the solace.com/topics annotation,
-    # as a card on the API detail page:
+    # as a card on the API detail page. Without a template, the value is shown as JSON.
     solace.com/topics:
       heading: Solace Topics
-      style: list  # Possible values: text|list|json|table
+      template: |
+        <ul>{{ range . }}<li>{{ . }}</li>{{ end }}</ul>
   # Add custom help links to the footer.
   helpLinks:
     - title: "Internal Documentation"
