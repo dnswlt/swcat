@@ -8,8 +8,9 @@ It expects the following files and directories to be present under the data root
 * `plugins.yml`: The plugins configuration file (optional).
 * `lint.yml`: The linting rules configuration file (optional).
 
-You specify the data root directory via the `--root-dir` command line flag (for local storage)
-or the `--git-root-dir` flag (when using a git repository as storage).
+You specify the data root directory via the `-root-dir` command line flag (for local storage)
+or the `-git-root-dir` flag (when using a git repository as storage). See
+[Command-line flags](command-line.md) for all flags.
 
 The following sections explain the available options within `swcat.yml`.
 

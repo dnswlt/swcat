@@ -150,7 +150,8 @@ payload:
 | `meta` | no | Additional string key/value metadata for display. |
 
 **Note:** These operations are not available when the server is running in
-read-only mode, or when the server has no database configured.
+read-only mode, or when the server has no database configured (see
+[`-database-dsn`](command-line.md#server)).
 
 ### Writing an observation
 
