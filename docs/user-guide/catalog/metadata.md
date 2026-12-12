@@ -56,7 +56,6 @@ The valid `metadata` fields are the following:
     * `type` - *optional* - The type of link, e.g., "documentation".
     * `icon` - *optional* - The name of an icon to display along with the link.
         `code` shows a code icon; any other value shows the default link icon.
-        Currently not interpreted by `swcat`.
 
 Example:
 

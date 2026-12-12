@@ -75,6 +75,8 @@ one, they are not kept.
 ### Scheduled execution
 
 Plugins can also run periodically for every entity, without anyone clicking.
+For a [remote catalog](../remote-catalog.md), this covers the default git ref
+(`-git-ref`, or the repository's default branch) only.
 Scheduled runs only update status observations: annotations would require
 changing sidecar files, which only happens on a manual run.
 
@@ -83,7 +85,7 @@ scheduler:
   enabled: true
   baseInterval: 1h    # How often each entity is processed. Default: 1h.
   backoffFactor: 2    # After a failed run, multiply the delay by this. Default: 2.
-  backoffMax: 168h    # Never wait longer than this after failures. Default: 168h (7 days).
+  backoffMax: 168h    # Cap on the delay after failures (plus up to 10% jitter). Default: 168h (7 days).
   taskTimeout: 60s    # Maximum time for the plugins of one entity. Default: 60s.
 plugins:
   # ...

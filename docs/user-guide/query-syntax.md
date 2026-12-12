@@ -40,8 +40,8 @@ The following attributes are available for filtering:
 * `annotation`: An annotation associated with the entity (searches in `key=value`).
 * `status`: A [status observation](json-api.md#status-observations) of the entity
     (searches in `key=value`, where `value` is the observation's JSON). For example,
-    `status:my-plugin/health` finds entities that have that observation, and
-    `status~'my-plugin/health=.*"green"'` those where it contains `"green"`.
+    `status~'^my-plugin/health='` finds entities that have that observation, and
+    `status~'^my-plugin/health=.*"green"'` those where it contains `"green"`.
 * `owner`: The owner of the entity.
 * `system`: The system that the entity is a part of (for components, apis, resources).
 * `domain`: The domain that the entity is a part of (for systems, components, apis, resources).
@@ -63,10 +63,6 @@ The following attributes are available for filtering:
 * `lint`: A linting violation severity (`error`, `warn`, `info`) or rule name.
     Available when linting is configured.
 
-Values containing spaces or any of `( ) [ ] ! : ' " ~ =` must be quoted with
-single or double quotes, e.g. `label:'team=payments'`. There are no escape
-sequences: a value containing `'` is quoted with `"`, and vice versa.
-
 ## Operators
 
 The following operators are supported for attribute searches:
@@ -87,13 +83,17 @@ Example with regex:
 name~^my-.*-prod$
 ```
 
-Square brackets delimit relationship predicates (see below). Quote attribute
-values that contain literal brackets, including regular-expression character
-classes:
+Values containing spaces or any of `( ) [ ] ! : ' " ~ =` must be quoted with
+single or double quotes, e.g. `label:'team=payments'`. This includes
+regular-expression character classes, since square brackets delimit
+relationship predicates (see below):
 
 ```
 name~'^[a-z]+-prod$'
 ```
+
+There are no escape sequences: a value containing `'` is quoted with `"`, and
+vice versa.
 
 ## Combining expressions
 

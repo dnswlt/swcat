@@ -94,8 +94,8 @@ spec:
 ## Link check
 
 With a Bitbucket connection, the Lint Findings page can also check that the
-`code` and `bitbucket` links of entities point to something that exists in
-Bitbucket. This only needs `-bitbucket-url` and credentials, not the `bitbucket`
-section in `lint.yml`. Each link is reported as `ok`, `broken`, or `warn` when
+links of entities with `type: code` or `type: bitbucket` point to something that
+exists in Bitbucket. This needs `-bitbucket-url`, credentials, and a `lint.yml`,
+but not the `bitbucket` section in it. Each link is reported as `ok`, `broken`, or `warn` when
 it could not be checked either way, e.g. because the credentials have no access
 to the repository.
