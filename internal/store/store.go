@@ -2,12 +2,9 @@ package store
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -217,88 +214,6 @@ func ReadEntities(st Store, path string) ([]api.Entity, error) {
 	}
 
 	return entities, nil
-}
-
-// ExtensionFile returns the ".ext.json" sidecar file for the given file (which is typically a .yml file).
-func ExtensionFile(file string) string {
-	ext := filepath.Ext(file)
-	lowExt := strings.ToLower(ext)
-
-	if lowExt == ".yml" || lowExt == ".yaml" {
-		return strings.TrimSuffix(file, ext) + ".ext.json"
-	}
-
-	return file + ".ext.json"
-}
-
-func ReadExtensions(st Store, path string) (*api.CatalogExtensions, error) {
-	bs, err := st.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var ext api.CatalogExtensions
-	err = json.Unmarshal(bs, &ext)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse %s as JSON: %v", path, err)
-	}
-	return &ext, nil
-}
-
-func WriteExtensions(st Store, path string, ext *api.CatalogExtensions) error {
-	bs, err := json.MarshalIndent(ext, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal extensions: %w", err)
-	}
-	return st.WriteFile(path, bs)
-}
-
-func MergeExtensions(st Store, path string, newExts *api.CatalogExtensions) error {
-	extPath := ExtensionFile(path)
-	existingExts, err := ReadExtensions(st, extPath)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read extensions: %w", err)
-	}
-	if existingExts == nil {
-		existingExts = &api.CatalogExtensions{}
-	}
-
-	updated := existingExts.Merge(newExts)
-	if !updated {
-		return nil
-	}
-
-	if err := WriteExtensions(st, extPath, existingExts); err != nil {
-		return fmt.Errorf("write extensions: %w", err)
-	}
-	return nil
-}
-
-// SetExtensionAnnotation sets a single annotation key/value for the given entity ref
-// in the sidecar extension file for path. Other annotations and entities in the
-// sidecar are preserved.
-func SetExtensionAnnotation(st Store, path string, entityRef string, key string, value any) error {
-	extPath := ExtensionFile(path)
-	exts, err := ReadExtensions(st, extPath)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read extensions: %w", err)
-	}
-	if exts == nil {
-		exts = api.NewCatalogExtensions()
-	}
-	entityExts := exts.Entities[entityRef]
-	if entityExts == nil {
-		entityExts = &api.MetadataExtensions{Annotations: map[string]any{}}
-		exts.Entities[entityRef] = entityExts
-	}
-	if value == nil {
-		delete(entityExts.Annotations, key)
-	} else {
-		if entityExts.Annotations == nil {
-			entityExts.Annotations = map[string]any{}
-		}
-		entityExts.Annotations[key] = value
-	}
-	return WriteExtensions(st, extPath, exts)
 }
 
 // CatalogFiles lists all *.yml files under the default catalog directory.

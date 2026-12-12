@@ -141,9 +141,6 @@ func TestGRPCPlugin_Observations(t *testing.T) {
 	if len(result.RemovedObservations) != 1 || result.RemovedObservations[0] != "swcat-lint/finding-remote" {
 		t.Errorf("removed = %v, want [swcat-lint/finding-remote]", result.RemovedObservations)
 	}
-	if len(result.Annotations) != 0 {
-		t.Errorf("annotations = %v, want none", result.Annotations)
-	}
 }
 
 func TestGRPCPlugin_InvalidObservations(t *testing.T) {

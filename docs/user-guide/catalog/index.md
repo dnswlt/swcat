@@ -9,6 +9,7 @@ Its data format follows the Kubernetes Resource Model (KRM), using the familiar
 For details on the common fields, see:
 
 * [Metadata](metadata.md)
+* [Structured annotations](annotations.md)
 * [Entity References](entity-references.md)
 
 Supported entity kinds are a subset of the

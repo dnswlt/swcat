@@ -497,9 +497,9 @@ func extractSpec(e *catalog_pb.Entity) any {
 }
 
 // CheckStatusLintFindings is a built-in lint rule that checks for the existence of
-// annotations whose name starts with "swcat-lint/finding-" and returns their contents as lint findings.
-// If the annotation's value is a JSON-encoded api.LintFinding, its message is used;
-// otherwise, the raw annotation value is returned as the finding message.
+// status observations whose key starts with "swcat-lint/finding-" and returns their contents as lint findings.
+// If the observation's value is a JSON-encoded api.LintFinding, its message is used;
+// otherwise, the raw observation value is returned as the finding message.
 func CheckStatusLintFindings(e catalog.Entity) []Finding {
 	status := e.GetStatus()
 	if status == nil {

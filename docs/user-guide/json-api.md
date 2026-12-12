@@ -173,31 +173,6 @@ for untracked ones. The full message definitions are in
 [catalog.proto](https://github.com/dnswlt/swcat/blob/main/proto/swcat/catalog/v1/catalog.proto)
 (`FindingsRequest` and `FindingsResponse`).
 
-## Updating annotations
-
-You can update an entity's annotations using a `POST` request to
-`/catalog/entities/{entityRef}/annotations/{annotationKey}`.
-The new annotation value should be provided in the request body as plain text.
-
-- `entityRef`: The full entity reference (e.g., `component:default/my-component`).
-- `annotationKey`: The key of the annotation to update (e.g., `swcat.io/my-annotation`).
-
-**Note:** This operation is not available when the server is running in read-only mode.
-Only valid annotation keys and values are accepted.
-
-Annotations are persisted alongside the human-authored catalog (in the
-extensions sidecar of the YAML files). For short-lived, machine-generated
-status, prefer [status observations](#status-observations) instead.
-
-### Update example
-
-To update the `swcat.io/status` annotation for `component:my-component` to `deployed`:
-
-```bash
-curl -X POST 'http://localhost:9191/catalog/entities/component%3Amy-component/annotations/swcat.io%2Fstatus' \
-  --data 'deployed'
-```
-
 ## Status observations
 
 Status observations are short-lived, machine-generated status updates attached

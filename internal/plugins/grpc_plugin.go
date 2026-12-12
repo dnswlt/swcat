@@ -44,7 +44,6 @@ type GRPCPlugin struct {
 // GRPCPluginOutput implements the FilesReturnValue interface.
 type GRPCPluginOutput struct {
 	generatedFiles []string
-	annotations    map[string]any
 }
 
 func (o *GRPCPluginOutput) Files() []string {
@@ -133,12 +132,6 @@ func (p *GRPCPlugin) Execute(ctx context.Context, entity catalog.Entity, args *P
 		generatedFiles = append(generatedFiles, fullPath)
 	}
 
-	// Process annotations
-	annotations := make(map[string]any)
-	for k, v := range resp.Annotations {
-		annotations[k] = v.AsInterface()
-	}
-
 	observations, err := p.observationsFromPB(resp.GetObservations(), time.Now())
 	if err != nil {
 		return nil, err
@@ -151,11 +144,9 @@ func (p *GRPCPlugin) Execute(ctx context.Context, entity catalog.Entity, args *P
 
 	output := &GRPCPluginOutput{
 		generatedFiles: generatedFiles,
-		annotations:    annotations,
 	}
 
 	return &PluginResult{
-		Annotations:         annotations,
 		Observations:        observations,
 		RemovedObservations: resp.GetRemovedObservations(),
 		ReturnValue:         output,

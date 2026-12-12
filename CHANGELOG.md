@@ -7,6 +7,29 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+### Added
+
+- gRPC plugins can report status observations, and remove them, in the new
+  `observations` and `removed_observations` fields of `ExecuteResponse`.
+- A [Structured annotations](https://dnswlt.github.io/swcat/user-guide/catalog/annotations/)
+  page describes how to write JSON in annotations and what can read it.
+
+### Removed
+
+- Sidecar files (`*.ext.json`) are no longer read or written. Plugins report
+  their results as status observations, which `swcat` keeps in its database.
+  Annotations that only exist in sidecar files are no longer loaded: move any
+  you still need into the catalog YAML.
+- The `POST /catalog/entities/{entityRef}/annotations/{annotationKey}` endpoint,
+  which wrote to sidecar files. Use
+  [status observations](https://dnswlt.github.io/swcat/user-guide/json-api/#status-observations)
+  instead.
+- The `annotations` field (4) of the gRPC `ExecuteResponse`. **Update gRPC
+  plugins that set it** to return `observations` instead: `swcat` ignores the
+  field, so their annotations are dropped without an error.
+- The `target` setting of `TimestampPlugin`. It always writes a status
+  observation; the setting is ignored in existing configs.
+
 ## [0.18.3] - 2026-11-15
 
 ### Added

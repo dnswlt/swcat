@@ -32,8 +32,11 @@ The valid `metadata` fields are the following:
     See the k8s documentation for the intended semantics of
     [labels](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/).
 
-* `annotations` - *optional* - User-specified key/value pairs that are not visible in the UI.
-    Also see the k8s documentation for
+* `annotations` - *optional* - User-specified key/value pairs for information
+    the schema has no field for. Values are strings, often holding JSON, which
+    [custom content](../custom-content.md), [links](../starlark-links.md) and
+    plugins can interpret. They are not shown on entity pages by themselves.
+    See [Structured annotations](annotations.md), and the k8s documentation for
     [annotations](https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/).
 
 !!! tip

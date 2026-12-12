@@ -62,9 +62,6 @@ Observations are stored in the database, so `swcat` needs `-database-dsn`. To
 report [lint findings](../linting/index.md#6-findings-from-plugins-and-other-tools),
 use keys starting with `swcat-lint/finding-`.
 
-The `annotations` field is deprecated. It writes to
-[sidecar files](../sidecar-extensions.md), which are being phased out.
-
 ## Implementation Example
 
 A reference implementation in Java is available in

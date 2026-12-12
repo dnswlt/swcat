@@ -3,16 +3,12 @@ package repo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"log"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/dnswlt/swcat/internal/api"
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/database"
 	"github.com/dnswlt/swcat/internal/store"
@@ -36,17 +32,11 @@ type Repository struct {
 
 	// Repository configuration
 	config Config
-
-	// Extensions that were merged into the entities during initialization.
-	// They are re-applied when the repository is rebuilt during InsertOrUpdateEntity.
-	extensions *api.CatalogExtensions
 }
 
 // cloneEmpty returns a copy of r with all maps empty, but config etc. preserved.
 func (r *Repository) cloneEmpty() *Repository {
-	repo := NewRepositoryWithConfig(r.config)
-	repo.extensions = r.extensions
-	return repo
+	return NewRepositoryWithConfig(r.config)
 }
 
 func NewRepositoryWithConfig(config Config) *Repository {
@@ -59,7 +49,6 @@ func NewRepositoryWithConfig(config Config) *Repository {
 		groups:      make(map[string]*catalog.Group),
 		allEntities: make(map[string]catalog.Entity),
 		config:      config,
-		extensions:  api.NewCatalogExtensions(),
 	}
 }
 
@@ -221,10 +210,6 @@ func (r *Repository) AddEntity(e catalog.Entity) error {
 	if r.Exists(e) {
 		return fmt.Errorf("entity %q already exists in the repository", e.GetRef())
 	}
-	// Add annotations from sidecar extensions, if any match this entity.
-	if err := mergeMetadataExtensions(r.extensions, e); err != nil {
-		return err
-	}
 	return r.setEntity(e)
 }
 
@@ -347,10 +332,6 @@ func (r *Repository) SurroundingDomains(domain *catalog.Domain) []*catalog.Domai
 		return strings.Compare(a.GetQName(), b.GetQName())
 	})
 	return result
-}
-
-func (r *Repository) Extensions(ref *catalog.Ref) *api.MetadataExtensions {
-	return r.extensions.Get(ref.String())
 }
 
 // Entity returns the entity identified by the entity reference ref, if it exists.
@@ -952,27 +933,6 @@ func Load(st store.Store, db *sql.DB, config Config) (*Repository, error) {
 	return repo, nil
 }
 
-func mergeMetadataExtensions(exts *api.CatalogExtensions, entity catalog.Entity) error {
-	if exts == nil || exts.Entities == nil {
-		return nil
-	}
-	ref := entity.GetRef().String()
-	if metaExt := exts.Entities[ref]; metaExt != nil {
-		for k, v := range metaExt.Annotations {
-			if _, ok := entity.GetMetadata().Annotations[k]; ok {
-				continue // Extensions never overwrite existing entity annotations.
-			}
-			marshaled, err := json.Marshal(v)
-			if err != nil {
-				return fmt.Errorf("failed to marshal annotation: %w", err)
-			}
-
-			entity.GetMetadata().Annotations[k] = string(marshaled)
-		}
-	}
-	return nil
-}
-
 func (r *Repository) initialize(st store.Store, db *sql.DB) error {
 	if r.Size() != 0 {
 		return fmt.Errorf("initialize called on a non-empty repo (size: %d)", r.Size())
@@ -986,16 +946,6 @@ func (r *Repository) initialize(st store.Store, db *sql.DB) error {
 		entities, err := store.ReadEntities(st, catalogPath)
 		if err != nil {
 			return fmt.Errorf("failed to read entities from %s: %v", catalogPath, err)
-		}
-		// Try to read the sidecar extension file
-		extPath := store.ExtensionFile(catalogPath)
-		ext, err := store.ReadExtensions(st, extPath)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			// Treat failure to read extensions as non-fatal, and ignore missing extension files entirely.
-			log.Printf("Failed to read extension file %s: %v", extPath, err)
-		} else if err == nil {
-			log.Printf("Read extension file %s", extPath)
-			r.extensions.Merge(ext)
 		}
 		// Create catalog entities and add to repository
 		for _, e := range entities {

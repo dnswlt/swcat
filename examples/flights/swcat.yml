@@ -31,7 +31,7 @@ ui:
       templateFile: custom/asyncapi_channels.html
   # Same thing as annotationBasedContent, but for status observations.
   statusBasedContent:
-    swcat/plugins-update-time:
+    swcat-plugins/update-time:
       heading: Update Time (from Status)
       open: true
       template: |

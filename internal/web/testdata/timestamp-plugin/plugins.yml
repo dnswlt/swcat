@@ -1,11 +1,4 @@
 plugins:
-  timestampAnnotation:
-    kind: TimestampPlugin
-    trigger: "kind:Component"
-    spec:
-      target: annotation
-  timestampObservation:
+  timestamp:
     kind: TimestampPlugin
     trigger: "kind:Resource"
-    spec:
-      target: observation

@@ -158,8 +158,6 @@ func (s *Scheduler) updateEntities() {
 
 // processResult applies the aggregated plugin run result to entity and, if a
 // database is configured, persists the observations the run set or removed.
-// Only observations are propagated; annotations are stored as side-car files
-// in git and cannot be updated here.
 func (s *Scheduler) processResult(ctx context.Context, entity catalog.Entity, result *RunResult) error {
 	catalog.DeleteObservations(entity, result.RemovedObservations)
 	catalog.MergeObservations(entity, result.Observations)

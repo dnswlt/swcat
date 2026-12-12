@@ -50,6 +50,60 @@ metadata:
         "s/a/d",
         "foo/bar/bongle"
       ]
+    asyncapi.com/channels: |
+      [
+        {
+          "version": "2.0.1",
+          "asyncapiVersion": "3.0.0",
+          "operations": [
+            {
+              "name": "checkCard",
+              "action": "receive",
+              "channel": "CardCheckRequest",
+              "address": "payments/cc/v2/check/request",
+              "reply": true,
+              "messages": [
+                "CardCheckRequest"
+              ]
+            },
+            {
+              "name": "checkCardLimit",
+              "action": "receive",
+              "channel": "CardLimitRequest",
+              "address": "payments/cc/v2/limit/request",
+              "reply": true,
+              "messages": [
+                "CardLimitRequest"
+              ]
+            },
+            {
+              "name": "onCardCheckAudited",
+              "action": "send",
+              "channel": "CardCheckAudit",
+              "address": "payments/cc/v2/audit",
+              "messages": [
+                "CardCheckAudited"
+              ]
+            }
+          ]
+        },
+        {
+          "version": "1.7.0",
+          "asyncapiVersion": "3.0.0",
+          "operations": [
+            {
+              "name": "checkCard",
+              "action": "receive",
+              "channel": "CardCheckRequest",
+              "address": "payments/cc/v1/check/request",
+              "reply": true,
+              "messages": [
+                "CardCheckRequest"
+              ]
+            }
+          ]
+        }
+      ]
 spec:
   type: https/json
   lifecycle: production

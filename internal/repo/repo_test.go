@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dnswlt/swcat/internal/api"
 	"github.com/dnswlt/swcat/internal/catalog"
 )
 
@@ -728,4 +729,16 @@ spec:
 	if _, ok := status.Observations["health"]; !ok {
 		t.Errorf("c1 observation %q missing after delete", "health")
 	}
+}
+func mustNewEntityFromString(t *testing.T, s string) catalog.Entity {
+	t.Helper()
+	apiEnt, err := api.NewEntityFromString(s)
+	if err != nil {
+		t.Fatalf("Failed to parse YAML: %v", err)
+	}
+	ce, err := catalog.NewEntityFromAPI(apiEnt)
+	if err != nil {
+		t.Fatalf("Failed to convert API entity to catalog entity: %v", err)
+	}
+	return ce
 }

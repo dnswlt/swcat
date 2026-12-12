@@ -24,6 +24,7 @@ nav:
     - 'Catalog': 
       - 'user-guide/catalog/index.md'
       - 'Metadata': 'user-guide/catalog/metadata.md'
+      - 'Structured annotations': 'user-guide/catalog/annotations.md'
       - 'Entity References': 'user-guide/catalog/entity-references.md'
       - 'Editor setup': 'user-guide/catalog/editor-setup.md'
       - 'Domain': 'user-guide/catalog/domain.md'
@@ -36,7 +37,6 @@ nav:
     - 'Command-line flags': 'user-guide/command-line.md'
     - 'Starlark links': 'user-guide/starlark-links.md'
     - 'Custom content': 'user-guide/custom-content.md'
-    - 'Sidecar extensions': 'user-guide/sidecar-extensions.md'
     - 'Plugins':
       - 'user-guide/plugins/index.md'
       - 'AsyncAPI Importer': 'user-guide/plugins/asyncapi.md'

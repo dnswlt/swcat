@@ -157,13 +157,6 @@ type ExecuteResponse struct {
 	Error string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
 	// Files generated or extracted by the plugin.
 	Files []*GeneratedFile `protobuf:"bytes,3,rep,name=files,proto3" json:"files,omitempty"`
-	// Annotations to be added to the entity, written to the sidecar file next to
-	// its YAML.
-	//
-	// Deprecated: use observations. Sidecar files are being phased out.
-	//
-	// Deprecated: Marked as deprecated in swcat/plugin/v1/plugin.proto.
-	Annotations map[string]*structpb.Value `protobuf:"bytes,4,rep,name=annotations,proto3" json:"annotations,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Status observations to set on the entity, keyed by observation key (which
 	// follows annotation key syntax, e.g. "my-plugin/result"). An observation
 	// with the same key replaces the existing one; other observations are left
@@ -228,14 +221,6 @@ func (x *ExecuteResponse) GetFiles() []*GeneratedFile {
 	return nil
 }
 
-// Deprecated: Marked as deprecated in swcat/plugin/v1/plugin.proto.
-func (x *ExecuteResponse) GetAnnotations() map[string]*structpb.Value {
-	if x != nil {
-		return x.Annotations
-	}
-	return nil
-}
-
 func (x *ExecuteResponse) GetObservations() map[string]*pb.Observation {
 	if x != nil {
 		return x.Observations
@@ -263,20 +248,16 @@ const file_swcat_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x04args\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x04args\"=\n" +
 	"\rGeneratedFile\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
-	"\acontent\x18\x02 \x01(\fR\acontent\"\x93\x04\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\"\xf5\x02\n" +
 	"\x0fExecuteResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x124\n" +
-	"\x05files\x18\x03 \x03(\v2\x1e.swcat.plugin.v1.GeneratedFileR\x05files\x12W\n" +
-	"\vannotations\x18\x04 \x03(\v21.swcat.plugin.v1.ExecuteResponse.AnnotationsEntryB\x02\x18\x01R\vannotations\x12V\n" +
+	"\x05files\x18\x03 \x03(\v2\x1e.swcat.plugin.v1.GeneratedFileR\x05files\x12V\n" +
 	"\fobservations\x18\x05 \x03(\v22.swcat.plugin.v1.ExecuteResponse.ObservationsEntryR\fobservations\x121\n" +
-	"\x14removed_observations\x18\x06 \x03(\tR\x13removedObservations\x1aV\n" +
-	"\x10AnnotationsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
-	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\x1a^\n" +
+	"\x14removed_observations\x18\x06 \x03(\tR\x13removedObservations\x1a^\n" +
 	"\x11ObservationsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.swcat.catalog.v1.ObservationR\x05value:\x028\x012_\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.swcat.catalog.v1.ObservationR\x05value:\x028\x01J\x04\b\x04\x10\x05R\vannotations2_\n" +
 	"\rPluginService\x12N\n" +
 	"\aExecute\x12\x1f.swcat.plugin.v1.ExecuteRequest\x1a .swcat.plugin.v1.ExecuteResponse\"\x00B7Z5github.com/dnswlt/swcat/internal/plugins/pb;plugin_pbb\x06proto3"
 
@@ -292,34 +273,30 @@ func file_swcat_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 	return file_swcat_plugin_v1_plugin_proto_rawDescData
 }
 
-var file_swcat_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_swcat_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_swcat_plugin_v1_plugin_proto_goTypes = []any{
 	(*ExecuteRequest)(nil),  // 0: swcat.plugin.v1.ExecuteRequest
 	(*GeneratedFile)(nil),   // 1: swcat.plugin.v1.GeneratedFile
 	(*ExecuteResponse)(nil), // 2: swcat.plugin.v1.ExecuteResponse
-	nil,                     // 3: swcat.plugin.v1.ExecuteResponse.AnnotationsEntry
-	nil,                     // 4: swcat.plugin.v1.ExecuteResponse.ObservationsEntry
-	(*pb.Entity)(nil),       // 5: swcat.catalog.v1.Entity
-	(*structpb.Struct)(nil), // 6: google.protobuf.Struct
-	(*structpb.Value)(nil),  // 7: google.protobuf.Value
-	(*pb.Observation)(nil),  // 8: swcat.catalog.v1.Observation
+	nil,                     // 3: swcat.plugin.v1.ExecuteResponse.ObservationsEntry
+	(*pb.Entity)(nil),       // 4: swcat.catalog.v1.Entity
+	(*structpb.Struct)(nil), // 5: google.protobuf.Struct
+	(*pb.Observation)(nil),  // 6: swcat.catalog.v1.Observation
 }
 var file_swcat_plugin_v1_plugin_proto_depIdxs = []int32{
-	5, // 0: swcat.plugin.v1.ExecuteRequest.entity:type_name -> swcat.catalog.v1.Entity
-	6, // 1: swcat.plugin.v1.ExecuteRequest.config:type_name -> google.protobuf.Struct
-	6, // 2: swcat.plugin.v1.ExecuteRequest.args:type_name -> google.protobuf.Struct
+	4, // 0: swcat.plugin.v1.ExecuteRequest.entity:type_name -> swcat.catalog.v1.Entity
+	5, // 1: swcat.plugin.v1.ExecuteRequest.config:type_name -> google.protobuf.Struct
+	5, // 2: swcat.plugin.v1.ExecuteRequest.args:type_name -> google.protobuf.Struct
 	1, // 3: swcat.plugin.v1.ExecuteResponse.files:type_name -> swcat.plugin.v1.GeneratedFile
-	3, // 4: swcat.plugin.v1.ExecuteResponse.annotations:type_name -> swcat.plugin.v1.ExecuteResponse.AnnotationsEntry
-	4, // 5: swcat.plugin.v1.ExecuteResponse.observations:type_name -> swcat.plugin.v1.ExecuteResponse.ObservationsEntry
-	7, // 6: swcat.plugin.v1.ExecuteResponse.AnnotationsEntry.value:type_name -> google.protobuf.Value
-	8, // 7: swcat.plugin.v1.ExecuteResponse.ObservationsEntry.value:type_name -> swcat.catalog.v1.Observation
-	0, // 8: swcat.plugin.v1.PluginService.Execute:input_type -> swcat.plugin.v1.ExecuteRequest
-	2, // 9: swcat.plugin.v1.PluginService.Execute:output_type -> swcat.plugin.v1.ExecuteResponse
-	9, // [9:10] is the sub-list for method output_type
-	8, // [8:9] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	3, // 4: swcat.plugin.v1.ExecuteResponse.observations:type_name -> swcat.plugin.v1.ExecuteResponse.ObservationsEntry
+	6, // 5: swcat.plugin.v1.ExecuteResponse.ObservationsEntry.value:type_name -> swcat.catalog.v1.Observation
+	0, // 6: swcat.plugin.v1.PluginService.Execute:input_type -> swcat.plugin.v1.ExecuteRequest
+	2, // 7: swcat.plugin.v1.PluginService.Execute:output_type -> swcat.plugin.v1.ExecuteResponse
+	7, // [7:8] is the sub-list for method output_type
+	6, // [6:7] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_swcat_plugin_v1_plugin_proto_init() }
@@ -333,7 +310,7 @@ func file_swcat_plugin_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_swcat_plugin_v1_plugin_proto_rawDesc), len(file_swcat_plugin_v1_plugin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

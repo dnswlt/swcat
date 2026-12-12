@@ -48,7 +48,7 @@ func TestRegistryRelationshipPredicates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, ran := result.Annotations[AnnotPluginsUpdateTime]; ran != tt.want {
+			if _, ran := result.Observations[AnnotPluginsUpdateTime]; ran != tt.want {
 				t.Fatalf("plugin ran = %v, want %v", ran, tt.want)
 			}
 		})
@@ -136,7 +136,7 @@ plugins:
 	}
 }
 
-func TestRegistryRun_TimestampPluginAnnotation(t *testing.T) {
+func TestRegistryRun_TimestampPlugin(t *testing.T) {
 	configYaml := `
 plugins:
   timestamp:
@@ -171,62 +171,6 @@ plugins:
 		t.Fatalf("Run failed: %v", err)
 	}
 
-	if len(result.Observations) != 0 {
-		t.Errorf("Expected no observations, got %v", result.Observations)
-	}
-	value, ok := result.Annotations[AnnotPluginsUpdateTime]
-	if !ok {
-		t.Fatalf("Expected annotation %q, got %v", AnnotPluginsUpdateTime, result.Annotations)
-	}
-	ts, ok := value.(time.Time)
-	if !ok {
-		t.Fatalf("Expected annotation value of type time.Time, got %T: %v", value, value)
-	}
-	if ts.Before(before) || ts.After(after) {
-		t.Errorf("Annotation timestamp %v not in [%v, %v]", ts, before, after)
-	}
-}
-
-func TestRegistryRun_TimestampPluginObservation(t *testing.T) {
-	configYaml := `
-plugins:
-  timestamp:
-    kind: TimestampPlugin
-    trigger: "kind:Component"
-    spec:
-      target: observation
-`
-	cfg, err := ParseConfig([]byte(configYaml))
-	if err != nil {
-		t.Fatalf("ParseConfig failed: %v", err)
-	}
-	registry, err := NewRegistry(cfg, Services{})
-	if err != nil {
-		t.Fatalf("NewRegistry failed: %v", err)
-	}
-
-	component := &catalog.Component{
-		Metadata: &catalog.Metadata{Name: "some-component"},
-		Spec: &catalog.ComponentSpec{
-			Type:      "service",
-			Lifecycle: "production",
-			Owner:     &catalog.Ref{Name: "owner"},
-			System:    &catalog.Ref{Name: "system"},
-		},
-	}
-	repository := repo.NewRepository()
-	repository.AddEntity(component)
-
-	before := time.Now().UTC()
-	result, err := registry.Run(context.Background(), repository, component)
-	after := time.Now().UTC()
-	if err != nil {
-		t.Fatalf("Run failed: %v", err)
-	}
-
-	if len(result.Annotations) != 0 {
-		t.Errorf("Expected no annotations, got %v", result.Annotations)
-	}
 	obs, ok := result.Observations[AnnotPluginsUpdateTime]
 	if !ok {
 		t.Fatalf("Expected observation %q, got %v", AnnotPluginsUpdateTime, result.Observations)

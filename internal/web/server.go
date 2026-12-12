@@ -1590,19 +1590,6 @@ func (s *Server) serveEntityYAML(w http.ResponseWriter, r *http.Request, entityR
 	}
 	params["YAML"] = buf.String()
 
-	// Add annotations stored in extensions.
-	exts := data.repo.Extensions(entity.GetRef())
-	if exts != nil {
-		var jb bytes.Buffer
-		jsonEnc := json.NewEncoder(&jb)
-		jsonEnc.SetIndent("", "  ")
-
-		err := jsonEnc.Encode(exts.Annotations)
-		if err == nil {
-			params["ExtensionsJSON"] = jb.String()
-		}
-	}
-
 	// Add status observations, rendered as structured fields with the
 	// Value field pretty-printed as JSON.
 	if status := entity.GetStatus(); status != nil && len(status.Observations) > 0 {
@@ -1973,63 +1960,6 @@ func (s *Server) updateEntity(w http.ResponseWriter, r *http.Request, entityRef 
 	w.WriteHeader(http.StatusOK)
 }
 
-func (s *Server) updateAnnotationValue(w http.ResponseWriter, r *http.Request, entityRefStr string, annotationKey string) {
-	if s.isReadOnly(r) {
-		http.Error(w, "Cannot update entities in read-only mode", http.StatusPreconditionFailed)
-		return
-	}
-
-	// Parse the new value from the request body as JSON.
-	var newValue any
-	if err := json.NewDecoder(r.Body).Decode(&newValue); err != nil {
-		http.Error(w, "Failed to parse request body as JSON", http.StatusBadRequest)
-		return
-	}
-
-	// Only proceed if this is a valid annotation
-	if !catalog.IsValidAnnotation(annotationKey, "true") {
-		http.Error(w, "Invalid annotation key/value", http.StatusBadRequest)
-		return
-	}
-
-	// Parse the entity reference string
-	ref, err := catalog.ParseRef(entityRefStr)
-	if err != nil {
-		http.Error(w, "Invalid entity reference", http.StatusBadRequest)
-		return
-	}
-
-	// Look up the entity in the repository
-	data := s.getStoreData(r)
-	entity := data.repo.Entity(ref)
-	if entity == nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	// Acquire write lock
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	st, err := s.source.Store(data.ref)
-	if err != nil {
-		http.Error(w, "Failed to obtain store", http.StatusInternalServerError)
-		log.Printf("Failed to obtain store for ref %q: %v", data.ref, err)
-		return
-	}
-	if err := store.SetExtensionAnnotation(st, entity.GetSourceInfo().Path, ref.String(), annotationKey, newValue); err != nil {
-		http.Error(w, "Failed to update store", http.StatusInternalServerError)
-		log.Printf("Error updating store: %v", err)
-		return
-	}
-
-	// Force reload on next request.
-	s.storeDataMap = make(map[string]*storeData)
-
-	w.WriteHeader(http.StatusOK)
-	fmt.Fprintln(w, "OK")
-}
-
 // mergeAndStoreObservation merges observation under key into entity and
 // persists it to the database. It acquires the server write lock, writes an
 // HTTP error response on failure, and reports whether the update succeeded.
@@ -2062,11 +1992,10 @@ func (s *Server) mergeAndStoreObservation(w http.ResponseWriter, r *http.Request
 
 // updateObservation creates or updates a single status observation for an entity.
 //
-// Unlike annotations (which are persisted to the extensions JSON sidecar of the
-// human-edited YAML files via updateAnnotationValue), status observations are
-// short-lived, machine-generated status updates stored in the database. This
-// handler lets external systems push an observation via a REST call, mirroring
-// what the plugin runner does for entities it processes.
+// Status observations are machine-generated status updates stored in the
+// database, separate from the human-edited YAML files. This handler lets
+// external systems push an observation via a REST call, mirroring what the
+// plugin runner does for entities it processes.
 func (s *Server) updateObservation(w http.ResponseWriter, r *http.Request, entityRefStr string, key string) {
 	if !s.canEditObservations() {
 		http.Error(w, "Cannot edit observations", http.StatusPreconditionFailed)
@@ -3023,13 +2952,6 @@ func (s *Server) routes() *http.ServeMux {
 	// JSON API to query/modify entities.
 	// For now, only works on "plain" URLs, not /ref/<git-branch ones.
 	root.Handle("GET /catalog/entities", s.handleRefDataDispatch(http.HandlerFunc(s.serveEntitiesJSON)))
-
-	root.Handle("POST /catalog/entities/{entityRef}/annotations/{annotationKey}", s.handleRefDataDispatch(
-		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			entityRef := r.PathValue("entityRef")
-			annotationKey := r.PathValue("annotationKey")
-			s.updateAnnotationValue(w, r, entityRef, annotationKey)
-		})))
 
 	root.Handle("POST /catalog/entities/{entityRef}/observations/{key}", s.handleRefDataDispatch(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

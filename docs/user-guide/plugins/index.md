@@ -9,7 +9,7 @@ Plugins in `swcat` solve this by automating the retrieval of dynamic information
 The plugin architecture enables a powerful data-enrichment loop:
 
 1.  **Fetch:** A plugin connects to an external source (e.g., a CI/CD pipeline, an artifact repository, or a cloud provider) based on an entity's identity.
-2.  **Enrich:** The plugin extracts relevant data and attaches it to the entity as **annotations** or **status observations**.
+2.  **Enrich:** The plugin extracts relevant data and attaches it to the entity as **status observations**, which `swcat` stores in its database, apart from the catalog YAML.
 3.  **Visualize:** You use [Custom Content](../custom-content.md) to render this data directly in the `swcat` UI, transforming it into useful insights (tables, links, or status indicators).
 
 ## Configuration
@@ -65,9 +65,7 @@ When a plugin's trigger matches an entity, a "zap" (lightning bolt) icon appears
 
 1.  Executes the applicable plugins. On a System, this includes its components,
     resources and APIs.
-2.  Saves generated annotations into a [Sidecar Extension](../sidecar-extensions.md)
-    file (skipped in read-only mode).
-3.  Saves generated status observations into the database.
+2.  Saves the status observations they return into the database.
 
 Status observations need a database, configured with `-database-dsn`; without
 one, they are not kept. Groups cannot hold status observations: a plugin that
@@ -78,8 +76,6 @@ returns any for a Group fails.
 Plugins can also run periodically for every entity, without anyone clicking.
 For a [remote catalog](../remote-catalog.md), this covers the default git ref
 (`-git-ref`, or the repository's default branch) only.
-Scheduled runs only update status observations: annotations would require
-changing sidecar files, which only happens on a manual run.
 
 ```yaml
 scheduler:

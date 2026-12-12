@@ -52,12 +52,6 @@ type Trigger struct {
 
 // PluginResult is the return type of individual plugin executions.
 type PluginResult struct {
-	// Annotations that this plugin generated for an enitity.
-	// The value type can be anything, but must be JSON marshallable,
-	// which is how the annotation is represented in actual entity
-	// annotations downstream.
-	Annotations map[string]any
-
 	// Observations about the current status of an entity.
 	// These get added to the entity's .Status field and represent
 	// "live" data.
@@ -74,11 +68,6 @@ type PluginResult struct {
 
 // RunResult is the aggregated result of running all matching plugins for a single entity.
 type RunResult struct {
-	// Annotations aggregated from all plugins.
-	// The value type can be anything, but must be JSON marshallable,
-	// since they are persisted as sidecar extensions.
-	Annotations map[string]any
-
 	// Observations aggregated from all plugins, to be applied to the
 	// entity's Status field.
 	Observations map[string]catalog.Observation
@@ -253,7 +242,6 @@ func (r *Registry) Run(ctx context.Context, repoProvider RepositoryProvider, e c
 		}
 	}()
 
-	annotations := make(map[string]any)
 	observations := make(map[string]catalog.Observation)
 	removedObservations := make(map[string]struct{})
 	execFunc := func(name string, p Plugin) error {
@@ -274,9 +262,6 @@ func (r *Registry) Run(ctx context.Context, repoProvider RepositoryProvider, e c
 		})
 		if err != nil {
 			return fmt.Errorf("failed to execute plugin %s: %v", name, err)
-		}
-		if len(res.Annotations) > 0 {
-			maps.Copy(annotations, res.Annotations)
 		}
 		if (len(res.Observations) > 0 || len(res.RemovedObservations) > 0) && !catalog.HasStatus(e) {
 			// Fail rather than report success: the observations would be dropped.
@@ -305,10 +290,6 @@ func (r *Registry) Run(ctx context.Context, repoProvider RepositoryProvider, e c
 			return nil, err
 		}
 	}
-	if len(annotations) > 0 {
-		keys := slices.Sorted(maps.Keys(annotations))
-		log.Printf("Collected annotations for entity %s: %v", e.GetRef().String(), keys)
-	}
 	if len(observations) > 0 {
 		keys := slices.Sorted(maps.Keys(observations))
 		log.Printf("Collected observations for entity %s: %v", e.GetRef().String(), keys)
@@ -318,7 +299,6 @@ func (r *Registry) Run(ctx context.Context, repoProvider RepositoryProvider, e c
 		removed = slices.Sorted(maps.Keys(removedObservations))
 	}
 	return &RunResult{
-		Annotations:         annotations,
 		Observations:        observations,
 		RemovedObservations: removed,
 	}, nil

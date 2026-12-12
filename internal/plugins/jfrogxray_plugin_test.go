@@ -278,7 +278,7 @@ func TestLatestSemverVersions(t *testing.T) {
 }
 
 // TestJFrogXrayPlugin_Execute tests the happy path: tags fetched, latest version
-// SBOM downloaded and parsed, annotations set correctly.
+// SBOM downloaded and parsed, observation set correctly.
 func TestJFrogXrayPlugin_Execute(t *testing.T) {
 	const image = "myimage"
 	const latestVersion = "1.3.0"

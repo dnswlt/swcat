@@ -45,11 +45,10 @@ message ExecuteResponse {
   // Files generated or extracted by the plugin.
   repeated GeneratedFile files = 3;
 
-  // Annotations to be added to the entity, written to the sidecar file next to
-  // its YAML.
-  //
-  // Deprecated: use observations. Sidecar files are being phased out.
-  map<string, google.protobuf.Value> annotations = 4 [deprecated = true];
+  // Field 4 held annotations, which were written to sidecar files next to the
+  // catalog YAML. Plugins report results as observations instead.
+  reserved 4;
+  reserved "annotations";
 
   // Status observations to set on the entity, keyed by observation key (which
   // follows annotation key syntax, e.g. "my-plugin/result"). An observation

@@ -8,12 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dnswlt/swcat/internal/api"
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/database"
 	"github.com/dnswlt/swcat/internal/plugins"
 	"github.com/dnswlt/swcat/internal/repo"
-	"github.com/dnswlt/swcat/internal/store"
 )
 
 func (s *Server) runPlugins(w http.ResponseWriter, r *http.Request, entityRef string) {
@@ -53,39 +51,17 @@ func (s *Server) runPlugins(w http.ResponseWriter, r *http.Request, entityRef st
 		results = append(results, pluginResult{entity: e, result: res, err: err})
 	}
 
-	// 2. Acquire write lock for store access and update.
+	// 2. Acquire write lock for the update.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	st, err := s.source.Store(data.ref)
-	if err != nil {
-		s.renderErrorSnippet(w, fmt.Sprintf("Failed to access store: %v", err))
-		return
-	}
-
-	// 3. Save plugin results to the store and apply observations to entities.
+	// 3. Apply observations to entities and persist them.
 	var errs []string
 	var nSuccess int
 	for _, res := range results {
 		if res.err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", res.entity.GetRef(), res.err))
 			continue
-		}
-
-		if len(res.result.Annotations) > 0 && s.isReadOnly(r) {
-			log.Printf("Skipping %d annotation(s) for %s: read-only mode", len(res.result.Annotations), res.entity.GetRef())
-		} else if len(res.result.Annotations) > 0 {
-			exts := &api.CatalogExtensions{
-				Entities: map[string]*api.MetadataExtensions{
-					res.entity.GetRef().String(): {
-						Annotations: res.result.Annotations,
-					},
-				},
-			}
-			if err := store.MergeExtensions(st, res.entity.GetSourceInfo().Path, exts); err != nil {
-				errs = append(errs, fmt.Sprintf("%s: %v", res.entity.GetRef(), err))
-				continue
-			}
 		}
 
 		catalog.DeleteObservations(res.entity, res.result.RemovedObservations)
@@ -103,7 +79,8 @@ func (s *Server) runPlugins(w http.ResponseWriter, r *http.Request, entityRef st
 		nSuccess++
 	}
 
-	// Clear data, which forces a reload on the next request.
+	// Clear data, which forces a reload on the next request, so that whatever is
+	// derived from observations (lint findings, cached diagrams) is recomputed.
 	s.storeDataMap = make(map[string]*storeData)
 
 	if len(errs) > 0 {
