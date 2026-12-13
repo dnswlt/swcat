@@ -285,6 +285,58 @@ func TestSystemDetail_CacheKeyHasOnlyParamsTheViewUses(t *testing.T) {
 	}
 }
 
+// hide= leaves entities out of the internal view, each with a chip that brings
+// it back. Values that name no part of the system are ignored.
+func TestSystemDetail_HiddenEntities(t *testing.T) {
+	s := newTestServer(t, store.NewDiskStore("../../testdata/test1"))
+	h := s.Handler()
+	get := func(query string) string {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/ui/systems/test-system"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s: status = %d", query, rr.Code)
+		}
+		return rr.Body.String()
+	}
+	chipRe := regexp.MustCompile(`title="Show ([^"]+) again"`)
+	chips := func(body string) []string {
+		var names []string
+		for _, m := range chipRe.FindAllStringSubmatch(body, -1) {
+			names = append(names, m[1])
+		}
+		return names
+	}
+
+	body := get("?view=internal")
+	if !strings.Contains(body, `data-shift-click="hide"`) || !strings.Contains(body, "Shift-click an entity to hide it.") {
+		t.Error("internal view without hidden entities lacks the shift-click marker or the hint")
+	}
+
+	// test-domain is no part of the system, and not-a-ref no ref at all.
+	body = get("?view=internal&hide=resource:test-resource&hide=api:test-api&hide=domain:test-domain&hide=not-a-ref")
+	if got, want := chips(body), []string{"test-api", "test-resource"}; !slices.Equal(got, want) {
+		t.Errorf("chips = %v, want %v", got, want)
+	}
+	// The chip of test-api brings it back, keeping the other hidden entity and
+	// the view, and dropping the values that were ignored.
+	if !strings.Contains(body, `href="/ui/systems/test-system?hide=resource%3Atest-resource&amp;view=internal"`) {
+		t.Errorf("no chip link that shows test-api again; body:\n%s", body)
+	}
+
+	// The same hidden set, in another order, is the same diagram.
+	fr := s.dotRunner.(*fakeRunner)
+	before := fr.calls.Load()
+	get("?view=internal&hide=api:test-api&hide=resource:test-resource")
+	if n := fr.calls.Load() - before; n != 0 {
+		t.Errorf("reordered hide=: %d new dot calls, want 0", n)
+	}
+
+	if body := get("?hide=api:test-api"); strings.Contains(body, "data-shift-click") || len(chips(body)) > 0 {
+		t.Error("the external view offers hiding")
+	}
+}
+
 func TestDetailPages_RenderSVGAndName(t *testing.T) {
 	st := store.NewDiskStore("../../testdata/test1")
 

@@ -124,6 +124,40 @@ func TestDomainInternalGraph(t *testing.T) {
 	}
 }
 
+// The swcat/internal-view annotation of a system applies to its domain's
+// internal view.
+func TestDomainInternalGraph_InternalViewAnnotation(t *testing.T) {
+	for _, tc := range []struct {
+		mode     string
+		wantNode bool
+	}{
+		{catalog.InternalViewNoEdges, true},
+		{catalog.InternalViewHidden, false},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			r := flightsRepo(t)
+			dom := r.Domain(&catalog.Ref{Name: "flights"})
+			tickets := r.System(&catalog.Ref{Name: "flights-tickets"})
+			tickets.Metadata.Annotations = map[string]string{catalog.AnnotInternalView: tc.mode}
+			runner := &mockRunner{}
+			if _, err := NewRenderer(r, runner, DefaultConfig()).
+				DomainInternalGraph(context.Background(), dom); err != nil {
+				t.Fatal(err)
+			}
+			src := runner.lastDotSource
+			if strings.Contains(src, `-> "system:flights-tickets"`) || strings.Contains(src, `"system:flights-tickets" ->`) {
+				t.Errorf("flights-tickets still has edges:\n%s", src)
+			}
+			if got := strings.Contains(src, `"system:flights-tickets"`); got != tc.wantNode {
+				t.Errorf("flights-tickets drawn = %t, want %t:\n%s", got, tc.wantNode, src)
+			}
+			if !strings.Contains(src, `"system:flights-search"`) {
+				t.Errorf("flights-search is no longer drawn:\n%s", src)
+			}
+		})
+	}
+}
+
 // Relationships are gathered through maps, so the collected view has to be put
 // back into a defined order — otherwise the same page renders differently on
 // every request.

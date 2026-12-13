@@ -274,6 +274,31 @@ func (s *storeData) storeSVG(cacheKey string, svg *svg.Result) {
 	s.svgCache.Add(cacheKey, svg)
 }
 
+// hiddenSystemParts resolves the hide= values of a system's internal view to
+// the entities they name, sorted by ref and without duplicates. Values that are
+// not refs to parts of system, or name parts the catalog hides already (see
+// catalog.AnnotInternalView), are dropped, so they get no chip and cannot make
+// the cache hold the same diagram twice.
+func hiddenSystemParts(rp *repo.Repository, system *catalog.System, values []string) []catalog.Entity {
+	byRef := map[string]catalog.Entity{}
+	for _, v := range values {
+		ref, err := catalog.ParseRef(v)
+		if err != nil {
+			continue
+		}
+		part, ok := rp.Entity(ref).(catalog.SystemPart)
+		if ok && part.GetSystem().Equal(system.GetRef()) &&
+			part.GetMetadata().Annotations[catalog.AnnotInternalView] != catalog.InternalViewHidden {
+			byRef[part.GetRef().String()] = part
+		}
+	}
+	var result []catalog.Entity
+	for _, k := range slices.Sorted(maps.Keys(byRef)) {
+		result = append(result, byRef[k])
+	}
+	return result
+}
+
 // refsKey returns a stable cache-key segment for a slice of refs: sorted ref strings joined by commas.
 func refsKey(refs []*catalog.Ref) string {
 	ids := make([]string, len(refs))
@@ -758,6 +783,7 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 	// - s= (select): narrow the view to these systems, shown with their parts
 	// - detail= (systems|apis|all): how far into a system the view goes
 	// - labels= (on|off): whether the internal view labels its edges
+	// - hide= (select): entities of the system the internal view leaves out
 	q := r.URL.Query()
 	var selectedSystems []*catalog.Ref
 	for _, v := range q["s"] {
@@ -770,13 +796,18 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 	viewOpts := svg.NewSystemViewOptions(selectedSystems, detail)
 
 	internalView := r.URL.Query().Get("view") == "internal"
+	hidden := hiddenSystemParts(data.repo, system, q["hide"])
 	internalOpts := &svg.SystemInternalViewOptions{HideEdgeLabels: q.Get("labels") == "off"}
+	for _, e := range hidden {
+		internalOpts.Hidden = append(internalOpts.Hidden, e.GetRef())
+	}
 	// Each view is keyed by the params it uses, so that one the other view
 	// ignores cannot cache the same diagram twice.
 	cacheKey := fmt.Sprintf("%s?s=%s&d=%s", system.GetRef(),
 		refsKey(viewOpts.SelectedSystems), viewOpts.Detail)
 	if internalView {
-		cacheKey = fmt.Sprintf("%s?i=true&l=%t", system.GetRef(), internalOpts.HideEdgeLabels)
+		cacheKey = fmt.Sprintf("%s?i=true&l=%t&h=%s", system.GetRef(),
+			internalOpts.HideEdgeLabels, refsKey(internalOpts.Hidden))
 	}
 
 	svgResult, ok := data.lookupSVG(cacheKey)
@@ -831,6 +862,21 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 			{Name: "On", Href: setQueryParam(r, "labels", "on").RequestURI(), Active: !internalOpts.HideEdgeLabels},
 			{Name: "Off", Href: setQueryParam(r, "labels", "off").RequestURI(), Active: internalOpts.HideEdgeLabels},
 		}
+		// Shift-clicking an entity hides it, and its chip brings it back.
+		params["ShiftClickAction"] = "hide"
+		var chips []linkOption
+		for i, e := range hidden {
+			rest := slices.Concat(hidden[:i], hidden[i+1:])
+			refs := make([]string, len(rest))
+			for j, h := range rest {
+				refs[j] = h.GetRef().String()
+			}
+			chips = append(chips, linkOption{
+				Name: e.GetQName(),
+				Href: setQueryValues(r, "hide", refs).RequestURI(),
+			})
+		}
+		params["HiddenChips"] = chips
 	}
 	params["SVGTabs"] = []svgTab{
 		{Active: !internalView, Name: "External", Href: setQueryParam(r, "view", "external").RequestURI()},

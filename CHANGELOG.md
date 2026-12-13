@@ -7,6 +7,22 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+### Added
+
+- The internal view of a system can hide its edge labels (`labels=off`), which
+  can make a large diagram much smaller. Edge tooltips still show the labels.
+- Shift-clicking an entity in the internal view of a system hides it, and its
+  chip above the diagram brings it back.
+- The `swcat/internal-view` annotation hides an entity in the internal view of
+  its system (or, for a system, of its domain) with `hidden`, or draws it
+  without its edges with `no-edges`. See
+  [Metadata](https://dnswlt.github.io/swcat/user-guide/catalog/metadata/).
+
+### Changed
+
+- The internal view of a system no longer draws the system as a frame around
+  its parts.
+
 ## [0.19.0] - 2026-12-12
 
 ### Upgrade notes

@@ -64,26 +64,27 @@ function searchRelatedEntities(entityRef) {
 }
 
 /**
- * Returns the URL with entityRef added to its e= list, or removed if it is
- * there already. The component page expands the APIs in that list.
+ * Returns the URL with entityRef added to its `key` list, or removed if it is
+ * there already: the APIs a component page expands (e=), or the entities an
+ * internal view hides (hide=).
  */
-export function toggleExpanded(href, entityRef) {
+export function toggleListParam(href, key, entityRef) {
     const url = new URL(href);
-    const already = url.searchParams.getAll('e');
-    url.searchParams.delete('e');
+    const already = url.searchParams.getAll(key);
+    url.searchParams.delete(key);
     const next = already.includes(entityRef)
         ? already.filter(e => e !== entityRef)
         : already.concat(entityRef);
-    next.forEach(e => url.searchParams.append('e', e));
+    next.forEach(e => url.searchParams.append(key, e));
     url.hash = '';
     return url;
 }
 
-// Expands or collapses one API on the component page. Only the diagram is
-// replaced; the URL is pushed (hx-push-url on #svg-wrapper, which the request
-// inherits through node), so it stays the single source of truth.
-function toggleExpandedEntity(node, entityRef) {
-    const url = toggleExpanded(window.location.href, entityRef);
+// Adds entityRef to, or removes it from, the `key` list of the URL. Only the
+// diagram is replaced; the URL is pushed (hx-push-url on #svg-wrapper, which the
+// request inherits through node), so it stays the single source of truth.
+function toggleInDiagram(node, key, entityRef) {
+    const url = toggleListParam(window.location.href, key, entityRef);
     if (!document.getElementById('svg-wrapper')) {
         window.location.href = url.toString();
         return;
@@ -93,15 +94,21 @@ function toggleExpandedEntity(node, entityRef) {
     });
 }
 
-// Handles clicks on diagram nodes: shift-click searches for related entities
-// (or expands an API on a component page), a plain click navigates.
+// Handles clicks on diagram nodes: a plain click navigates. Shift-click does
+// what the diagram's data-shift-click names (hiding the entity in an internal
+// view), or else expands an API on a component page, or searches for related
+// entities on the graph page.
 function onClickNode(node, shiftKey) {
     const id = node.id;
     if (!id) return;
 
     if (shiftKey) {
+        if (node.closest('[data-shift-click]')?.dataset.shiftClick === 'hide') {
+            toggleInDiagram(node, 'hide', id);
+            return;
+        }
         if (document.body.dataset.page === 'component' && id.startsWith('api:')) {
-            toggleExpandedEntity(node, id);
+            toggleInDiagram(node, 'e', id);
             return;
         }
         searchRelatedEntities(id);

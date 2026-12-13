@@ -207,7 +207,7 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 	own := map[string]bool{}
 	dw.StartCluster(domain.GetQName())
 	for _, sRef := range domain.GetSystems() {
-		if s := r.repo.System(sRef); s != nil {
+		if s := r.repo.System(sRef); s != nil && internalViewMode(s) != catalog.InternalViewHidden {
 			own[sRef.String()] = true
 			dw.AddNode(r.entityNode(s))
 		}
@@ -217,13 +217,16 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 	seen := map[string]bool{}
 	for _, sRef := range domain.GetSystems() {
 		s := r.repo.System(sRef)
-		if s == nil {
+		if !own[sRef.String()] || internalViewMode(s) == catalog.InternalViewNoEdges {
 			continue
 		}
 		for _, n := range r.systemNeighbors(s) {
 			other, dir := n.system, n.direction
 			if !own[other.GetRef().String()] {
-				continue // belongs to the external view
+				continue // hidden, or belongs to the external view
+			}
+			if internalViewMode(other) == catalog.InternalViewNoEdges {
+				continue
 			}
 			src, dst := s, other
 			if dir == DirIncoming {

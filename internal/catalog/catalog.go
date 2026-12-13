@@ -45,10 +45,22 @@ func (k Kind) RefKind() string {
 	return api.RefKindOf(string(k))
 }
 
+// Values of AnnotInternalView.
+const (
+	// The entity is left out of the internal view, together with its edges.
+	InternalViewHidden = "hidden"
+	// The entity is drawn, but none of its edges are.
+	InternalViewNoEdges = "no-edges"
+)
+
 // Well-known annotation, label and status observation names with defined interpretations.
 const (
 	AnnotSterotype = "swcat/stereotype"
 	AnnotFillColor = "swcat/fillcolor"
+	// Annotation saying how the internal view of the entity's system (or, for a
+	// system, of its domain) draws the entity: InternalViewHidden or
+	// InternalViewNoEdges. Not inherited.
+	AnnotInternalView = "swcat/internal-view"
 	// Annotation holding the kubernetes workload name of an entity.
 	AnnotKubeName = "app.kubernetes.io/name"
 	// Annotation in which to find the Docker image name for an entity.

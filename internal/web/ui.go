@@ -634,6 +634,23 @@ func markdownWithMagicLinks(ctx context.Context, input string) (template.HTML, e
 	return markdown(input)
 }
 
+// setQueryValues returns the request URL with key set to values, or removed if
+// values is empty.
+func setQueryValues(r *http.Request, key string, values []string) *url.URL {
+	u, err := url.ParseRequestURI(r.RequestURI)
+	if err != nil {
+		// Cannot parse RequestURI. This is a failure mode. Return request URL unchanged.
+		return r.URL
+	}
+	q := u.Query()
+	q.Del(key)
+	for _, v := range values {
+		q.Add(key, v)
+	}
+	u.RawQuery = q.Encode()
+	return u
+}
+
 func setQueryParam(r *http.Request, key, value string) *url.URL {
 	u, err := url.ParseRequestURI(r.RequestURI)
 	if err != nil {

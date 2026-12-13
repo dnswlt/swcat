@@ -393,42 +393,66 @@ type SystemInternalViewOptions struct {
 	// label, so a system with many labelled relationships gets far bigger than
 	// its boxes need. The edge tooltips still show what the labels would say.
 	HideEdgeLabels bool
+	// Hidden are entities of the system to leave out, together with their
+	// edges. Entities that lose all their edges that way are still drawn.
+	Hidden []*catalog.Ref
+}
+
+// internalViewMode returns how the internal view that e is a part of draws it,
+// as its own swcat/internal-view annotation says: catalog.InternalViewHidden,
+// catalog.InternalViewNoEdges, or "" for as usual. It is not inherited: a
+// system that is hidden in its domain's view still shows its own parts.
+func internalViewMode(e catalog.Entity) string {
+	if e == nil || e.GetMetadata() == nil {
+		return ""
+	}
+	return e.GetMetadata().Annotations[catalog.AnnotInternalView]
 }
 
 func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *SystemInternalViewOptions) *dot.DotSource {
 	hideLabels := opts != nil && opts.HideEdgeLabels
+	hidden := map[string]bool{}
+	if opts != nil {
+		for _, ref := range opts.Hidden {
+			hidden[ref.String()] = true
+		}
+	}
+	isHidden := func(e catalog.Entity) bool {
+		return hidden[e.GetRef().String()] || internalViewMode(e) == catalog.InternalViewHidden
+	}
 	dw := dot.New(dot.WriterConfig{
 		EdgeMinLen: r.config.CompactEdgeMinLen,
 	})
 	dw.Start()
+	addNode := func(e catalog.Entity) {
+		if !isHidden(e) {
+			dw.AddNode(r.entityNode(e))
+		}
+	}
 
-	// Add nodes to the system cluster first to avoid any surprises with dot's rendering.
-	// Edges are defined below, outside the cluster.
-	dw.StartCluster(system.GetRef().QName())
+	// No cluster around the system: everything in the view is part of it, and
+	// the page it is shown on already says which system that is.
 
 	// Components
 	for _, c := range system.GetComponents() {
-		comp := r.repo.Component(c)
-		dw.AddNode(r.entityNode(comp))
+		addNode(r.repo.Component(c))
 	}
 
 	// APIs
 	for _, a := range system.GetAPIs() {
-		ap := r.repo.API(a)
-		dw.AddNode(r.entityNode(ap))
+		addNode(r.repo.API(a))
 	}
 
 	// Resources
 	for _, res := range system.GetResources() {
-		resource := r.repo.Resource(res)
-		dw.AddNode(r.entityNode(resource))
+		addNode(r.repo.Resource(res))
 	}
-
-	dw.EndCluster()
 
 	// Convenience helper to add an internal dependency edge.
 	addInternalDep := func(src, dst catalog.SystemPart, ref *catalog.LabelRef, style dot.EdgeStyle) {
-		if !src.GetSystem().Equal(dst.GetSystem()) {
+		if !src.GetSystem().Equal(dst.GetSystem()) || isHidden(src) || isHidden(dst) ||
+			internalViewMode(src) == catalog.InternalViewNoEdges ||
+			internalViewMode(dst) == catalog.InternalViewNoEdges {
 			return
 		}
 		edge := r.entityEdgeLabel(src, dst, ref, style)

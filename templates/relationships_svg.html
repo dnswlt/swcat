@@ -89,8 +89,33 @@
     </div>
     {{ end }}
 
-    <!-- SVG and its metadata JSON. -->
-    <div id="relationships-svg" class="relative group">
+    {{ if eq .ShiftClickAction "hide" }}
+    <!-- Entities hidden from the internal view, each a chip that brings it
+         back. Shift-clicking an entity in the diagram hides it. -->
+    <div id="hidden-entities" class="flex flex-wrap gap-2 items-center text-xs text-gray-500">
+        {{ if .HiddenChips }}
+        Hidden
+        {{ range .HiddenChips }}
+        <a role="button"
+           href="{{ .Href }}"
+           hx-get="{{ .Href }}"
+           hx-target="#svg-wrapper"
+           hx-swap="outerHTML"
+           hx-push-url="true"
+           title="Show {{ .Name }} again"
+           class="flex items-center gap-1 px-3 py-1 rounded-full cursor-pointer transition-colors bg-gray-100 text-gray-500 hover:bg-gray-200">
+            {{ .Name }}<span class="font-bold ml-1" aria-hidden="true">&times;</span>
+        </a>
+        {{ end }}
+        {{ else }}
+        Shift-click an entity to hide it.
+        {{ end }}
+    </div>
+    {{ end }}
+
+    <!-- SVG and its metadata JSON. data-shift-click names what shift-clicking
+         an entity does, where that is decided by the view rather than the page. -->
+    <div id="relationships-svg" class="relative group"{{ with .ShiftClickAction }} data-shift-click="{{ . }}"{{ end }}>
         {{ .SVG }}
         {{ if .GraphURL }}
         <a href="{{ .GraphURL }}"

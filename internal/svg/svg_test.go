@@ -2,6 +2,7 @@ package svg
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -193,11 +194,18 @@ func TestSystemInternalGraph_Topology(t *testing.T) {
 	if strings.Contains(dot, "api-b") {
 		t.Errorf("Internal graph should not mention api-b")
 	}
+	// The page already names the system, and everything shown is part of it.
+	if strings.Contains(dot, "cluster") {
+		t.Errorf("Internal graph should not draw the system as a cluster")
+	}
 }
 
 // Hiding edge labels removes them from the diagram, but not from the tooltip,
 // which is where they can still be read.
-func TestSystemInternalGraph_HideEdgeLabels(t *testing.T) {
+// internalRepo holds system sys, with component comp consuming API api of the
+// same system through a labelled relationship.
+func internalRepo(t *testing.T) (*repo.Repository, *catalog.System) {
+	t.Helper()
 	r := repo.NewRepository()
 	owner := &catalog.Ref{Name: "owner"}
 	dom := &catalog.Domain{Metadata: &catalog.Metadata{Name: "dom"}, Spec: &catalog.DomainSpec{Owner: owner}}
@@ -223,6 +231,11 @@ func TestSystemInternalGraph_HideEdgeLabels(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	return r, sys
+}
+
+func TestSystemInternalGraph_HideEdgeLabels(t *testing.T) {
+	r, sys := internalRepo(t)
 	runner := &mockRunner{}
 	renderer := NewRenderer(r, runner, DefaultConfig())
 
@@ -253,6 +266,89 @@ func TestSystemInternalGraph_HideEdgeLabels(t *testing.T) {
 	}
 	if want := []string{"label=orders", "via=kafka"}; !slices.Equal(tooltip, want) {
 		t.Errorf("tooltip = %v, want %v", tooltip, want)
+	}
+}
+
+// A hidden entity is left out with its edges; what it was connected to stays.
+func TestSystemInternalGraph_Hidden(t *testing.T) {
+	r, sys := internalRepo(t)
+	runner := &mockRunner{}
+	renderer := NewRenderer(r, runner, DefaultConfig())
+
+	res, err := renderer.SystemInternalGraph(context.Background(), sys, &SystemInternalViewOptions{
+		Hidden: []*catalog.Ref{catalog.MustParseRef("api:api")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := res.Metadata.Nodes["api:api"]; ok {
+		t.Error("hidden api:api is still drawn")
+	}
+	if _, ok := res.Metadata.Nodes["component:comp"]; !ok {
+		t.Error("component:comp, which lost its only edge, is no longer drawn")
+	}
+	if len(res.Metadata.Edges) != 0 {
+		t.Errorf("edges = %v, want none", res.Metadata.Edges)
+	}
+	if strings.Contains(runner.lastDotSource, "api:api") {
+		t.Errorf("DOT source still mentions api:api:\n%s", runner.lastDotSource)
+	}
+}
+
+// The swcat/internal-view annotation leaves an entity out (hidden) or draws it
+// without any of its edges (no-edges).
+func TestSystemInternalGraph_InternalViewAnnotation(t *testing.T) {
+	r := repo.NewRepository()
+	owner := &catalog.Ref{Name: "owner"}
+	dom := &catalog.Domain{Metadata: &catalog.Metadata{Name: "dom"}, Spec: &catalog.DomainSpec{Owner: owner}}
+	sys := &catalog.System{Metadata: &catalog.Metadata{Name: "sys"}, Spec: &catalog.SystemSpec{Owner: owner, Domain: dom.GetRef()}}
+	annotated := func(mode string) map[string]string {
+		return map[string]string{catalog.AnnotInternalView: mode}
+	}
+	db := &catalog.Resource{
+		Metadata: &catalog.Metadata{Name: "db", Annotations: annotated(catalog.InternalViewHidden)},
+		Spec:     &catalog.ResourceSpec{Type: "database", Owner: owner, System: sys.GetRef()},
+	}
+	api := &catalog.API{
+		Metadata: &catalog.Metadata{Name: "api", Annotations: annotated(catalog.InternalViewNoEdges)},
+		Spec:     &catalog.APISpec{Type: "openapi", Lifecycle: "prod", Owner: owner, System: sys.GetRef()},
+	}
+	component := func(name string, dependsOn ...*catalog.Ref) *catalog.Component {
+		c := &catalog.Component{Metadata: &catalog.Metadata{Name: name}, Spec: &catalog.ComponentSpec{
+			Type: "service", Lifecycle: "prod", Owner: owner, System: sys.GetRef(),
+			ConsumesAPIs: []*catalog.LabelRef{{Ref: api.GetRef()}},
+		}}
+		for _, d := range dependsOn {
+			c.Spec.DependsOn = append(c.Spec.DependsOn, &catalog.LabelRef{Ref: d})
+		}
+		return c
+	}
+	b := component("b")
+	a := component("a", db.GetRef(), b.GetRef())
+	group := &catalog.Group{Metadata: &catalog.Metadata{Name: "owner"}, Spec: &catalog.GroupSpec{Type: "team"}}
+	for _, e := range []catalog.Entity{group, dom, sys, db, api, a, b} {
+		if err := r.AddEntity(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := NewRenderer(r, &mockRunner{}, DefaultConfig()).SystemInternalGraph(context.Background(), sys, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := slices.Sorted(maps.Keys(res.Metadata.Nodes))
+	if want := []string{"api:api", "component:a", "component:b"}; !slices.Equal(nodes, want) {
+		t.Errorf("nodes = %v, want %v", nodes, want)
+	}
+	var edges []string
+	for _, e := range res.Metadata.Edges {
+		edges = append(edges, e.From+" -> "+e.To)
+	}
+	if want := []string{"component:a -> component:b"}; !slices.Equal(edges, want) {
+		t.Errorf("edges = %v, want %v", edges, want)
 	}
 }
 
