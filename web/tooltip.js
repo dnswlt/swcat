@@ -37,16 +37,24 @@ function attrRows(attrs) {
     return attrs.map(a => `<dt>${escapeHTML(a.Key)}</dt><dd>${escapeHTML(a.Value)}</dd>`).join('');
 }
 
+// Renders an entity as a link if routes has a URL for it, else as text.
+function itemHTML(item, routes) {
+    const label = escapeHTML(item.label);
+    const url = routes?.[item.ref];
+    return url ? `<a href="${escapeHTML(url)}">${label}</a>` : label;
+}
+
 /**
- * Renders the content of a tooltip for a node or edge, given its metadata
- * entry, or returns '' if the entry has nothing to say. Lists stop after limit
- * entries in all; routes maps entity refs to URLs, which turns entries into
- * links. pinnable says whether a click shows the full list, which is the case
- * for edges and badges, but not for nodes: clicking one opens the entity.
+ * Renders the content of a tooltip for a node, edge or badge, given its
+ * metadata entry, or returns '' if the entry has nothing to say. It shows at
+ * most limit entities in all, then says how many it left out; routes maps
+ * entity refs to URLs, which turns entities into links. pinnable says whether
+ * a click shows them all, which is the case for edges and badges, but not for
+ * nodes: clicking one opens the entity.
  *
- * Sections of key/value rows are short, so they are shown in full, and they
- * share one grid with the attributes, each under a small heading: that keeps
- * the keys aligned and the tooltip compact. Sections of entities are lists.
+ * Sections of rows share one grid with the attributes, each under a small
+ * heading, and list a row's entities on one line: that keeps the keys aligned
+ * and the tooltip compact. Sections of entities are lists.
  */
 export function tooltipContent(info, { limit = Infinity, routes = null, pinnable = true } = {}) {
     const title = info?.title || '';
@@ -55,38 +63,48 @@ export function tooltipContent(info, { limit = Infinity, routes = null, pinnable
     const sections = info?.sections || [];
     if (!title && attrs.length === 0 && sections.length === 0) return '';
 
-    const groups = sections.filter(s => s.attrs?.length);
-    const lists = sections.filter(s => !s.attrs?.length);
+    const groups = sections.filter(s => s.rows?.length);
+    const lists = sections.filter(s => !s.rows?.length);
+
+    let left = limit;
+    let hidden = 0;
+    // Takes the entities of items that still fit, and counts the others.
+    const take = items => {
+        const shown = items.slice(0, Math.max(0, left));
+        left -= shown.length;
+        hidden += items.length - shown.length;
+        return shown;
+    };
 
     let content = '';
     if (title) {
         const typeHTML = type ? `<span class="tooltip-type">${escapeHTML(type)}</span>` : '';
         content += `<div class="tooltip-title"><span>${escapeHTML(title)}</span>${typeHTML}</div>`;
     }
-    if (attrs.length > 0 || groups.length > 0) {
-        content += '<dl class="tooltip-attrs">' + attrRows(attrs);
-        for (const g of groups) {
-            content += `<div class="tooltip-group">${escapeHTML(g.title)}</div>` + attrRows(g.attrs);
+    let grid = attrRows(attrs);
+    for (const g of groups) {
+        let rows = '';
+        for (const row of g.rows) {
+            const items = row.items || [];
+            const shown = take(items);
+            if (shown.length === 0) continue;
+            const more = shown.length < items.length ? ', …' : '';
+            rows += `<dt>${escapeHTML(row.key)}</dt><dd>${shown.map(it => itemHTML(it, routes)).join(', ')}${more}</dd>`;
         }
-        content += '</dl>';
+        if (rows) grid += `<div class="tooltip-group">${escapeHTML(g.title)}</div>` + rows;
     }
+    if (grid) content += `<dl class="tooltip-attrs">${grid}</dl>`;
 
-    let left = limit;
-    let hidden = 0;
     for (const section of lists) {
         const items = section.items || [];
-        const shown = items.slice(0, Math.max(0, left));
-        left -= shown.length;
-        hidden += items.length - shown.length;
+        const shown = take(items);
         if (shown.length === 0) continue;
 
         content += '<div class="tooltip-section">';
         content += `<div class="tooltip-section-title">${escapeHTML(section.title)}` +
             ` <span class="tooltip-count">${items.length}</span></div><ul>`;
         for (const item of shown) {
-            const label = escapeHTML(item.label);
-            const url = routes?.[item.ref];
-            content += url ? `<li><a href="${escapeHTML(url)}">${label}</a></li>` : `<li>${label}</li>`;
+            content += `<li>${itemHTML(item, routes)}</li>`;
         }
         content += '</ul></div>';
     }

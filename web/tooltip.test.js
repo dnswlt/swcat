@@ -58,17 +58,53 @@ test('a node tooltip does not offer to show all: a click opens the entity', () =
     assert.doesNotMatch(html, /click/);
 });
 
-test('a section of key/value rows is shown in full, in the attribute grid', () => {
+const item = label => ({ ref: `system:${label}`, label });
+
+test('a section of rows is shown in the attribute grid, a row on one line', () => {
     const info = {
         title: 'c',
         tooltipAttrs: [{ Key: 'system', Value: 's' }],
-        sections: [{ title: 'Not drawn', attrs: [{ Key: 'depends on', Value: 'db, cache' }] }],
+        sections: [{ title: 'Not drawn', rows: [{ key: 'depends on', items: [item('db'), item('cache')] }] }],
     };
-    const html = tooltipContent(info, { limit: 0 });
+    const html = tooltipContent(info, { limit: HOVER_ITEMS });
     // One grid: the section's heading and rows follow the attributes in it.
     assert.equal(count(html, '<dl'), 1);
     assert.match(html, /<dd>s<\/dd><div class="tooltip-group">Not drawn<\/div><dt>depends on<\/dt><dd>db, cache<\/dd>/);
     assert.doesNotMatch(html, /more/);
+});
+
+test('the entities of rows count toward the limit, along with those of lists', () => {
+    const info = {
+        sections: [
+            { title: 'Other systems', rows: [
+                { key: 'outgoing', items: [item('a'), item('b')] },
+                { key: 'incoming', items: [item('c'), item('d')] },
+            ] },
+            { title: 'APIs', items: [{ ref: 'api:x', label: 'x' }] },
+        ],
+    };
+    const html = tooltipContent(info, { limit: 3, pinnable: false });
+    assert.match(html, /<dt>outgoing<\/dt><dd>a, b<\/dd><dt>incoming<\/dt><dd>c, …<\/dd>/);
+    assert.doesNotMatch(html, /APIs/);
+    assert.match(html, /\+2 more</);
+});
+
+test('a group none of whose rows fit is left out, heading and all', () => {
+    const info = {
+        sections: [
+            { title: 'Not drawn', rows: [{ key: 'consumes', items: [item('a')] }] },
+            { title: 'Other systems', rows: [{ key: 'outgoing', items: [item('b')] }] },
+        ],
+    };
+    const html = tooltipContent(info, { limit: 1 });
+    assert.match(html, /Not drawn/);
+    assert.doesNotMatch(html, /Other systems/);
+});
+
+test('the pinned tooltip links the entities of rows', () => {
+    const info = { sections: [{ title: 'Other systems', rows: [{ key: 'outgoing', items: [item('a'), item('b')] }] }] };
+    const html = tooltipContent(info, { routes: { 'system:a': '/ui/systems/a' } });
+    assert.match(html, /<dd><a href="\/ui\/systems\/a">a<\/a>, b<\/dd>/);
 });
 
 test('the type is shown next to the title', () => {

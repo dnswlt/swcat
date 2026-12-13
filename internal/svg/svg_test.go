@@ -3,6 +3,7 @@ package svg
 import (
 	"context"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -214,8 +215,8 @@ func TestSystemExternalGraph_APITooltipNamesOtherSystem(t *testing.T) {
 	if info == nil {
 		t.Fatal("api:api-b is not drawn")
 	}
-	if want := (dot.TooltipAttr{Key: "system", Value: "sys-b"}); !slices.Contains(info.TooltipAttrs, want) {
-		t.Errorf("api:api-b tooltip attrs = %v, want them to contain %v", info.TooltipAttrs, want)
+	if want := (dot.TooltipAttr{Key: "system", Value: "sys-b"}); !slices.Contains(info.Attrs, want) {
+		t.Errorf("api:api-b tooltip attrs = %v, want them to contain %v", info.Attrs, want)
 	}
 }
 
@@ -226,17 +227,17 @@ func TestSystemInternalGraph_OtherSystems(t *testing.T) {
 	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
 	for _, tc := range []struct {
 		system, node string
-		want         dot.TooltipAttr
+		want         dot.TooltipRow
 	}{
-		{"sys-a", "component:comp-a", dot.TooltipAttr{Key: "outgoing", Value: "sys-b"}},
-		{"sys-b", "api:api-b", dot.TooltipAttr{Key: "incoming", Value: "sys-a"}},
+		{"sys-a", "component:comp-a", dot.TooltipRow{Key: "outgoing", Items: []dot.TooltipItem{{Ref: "system:sys-b", Label: "sys-b"}}}},
+		{"sys-b", "api:api-b", dot.TooltipRow{Key: "incoming", Items: []dot.TooltipItem{{Ref: "system:sys-a", Label: "sys-a"}}}},
 	} {
 		res, err := renderer.SystemInternalGraph(context.Background(), r.System(&catalog.Ref{Name: tc.system}), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sections := res.Metadata.Nodes[tc.node].Sections
-		if len(sections) != 1 || sections[0].Title != "Other systems" || !slices.Equal(sections[0].Attrs, []dot.TooltipAttr{tc.want}) {
+		if len(sections) != 1 || sections[0].Title != "Other systems" || !reflect.DeepEqual(sections[0].Rows, []dot.TooltipRow{tc.want}) {
 			t.Errorf("%s in %s: tooltip sections = %+v, want Other systems with %v", tc.node, tc.system, sections, tc.want)
 		}
 	}
@@ -298,7 +299,7 @@ func TestSystemInternalGraph_HideEdgeLabels(t *testing.T) {
 	}
 	var tooltip []string
 	for _, e := range res.Metadata.Edges {
-		for _, a := range e.TooltipAttrs {
+		for _, a := range e.Attrs {
 			tooltip = append(tooltip, a.Key+"="+a.Value)
 		}
 	}
@@ -413,10 +414,10 @@ func TestSystemInternalGraph_InternalViewAnnotation(t *testing.T) {
 		if info.Badge != nil {
 			t.Errorf("%s has a badge, but only entities drawn without edges get one", ref)
 		}
-		want := []dot.TooltipSection{{Title: "Not drawn", Attrs: []dot.TooltipAttr{{Key: "consumes", Value: "api"}}}}
-		if !slices.EqualFunc(info.Sections, want, func(x, y dot.TooltipSection) bool {
-			return x.Title == y.Title && slices.Equal(x.Items, y.Items) && slices.Equal(x.Attrs, y.Attrs)
-		}) {
+		want := []dot.TooltipSection{{Title: "Not drawn", Rows: []dot.TooltipRow{
+			{Key: "consumes", Items: []dot.TooltipItem{{Ref: "api:api", Label: "api"}}},
+		}}}
+		if !reflect.DeepEqual(info.Sections, want) {
 			t.Errorf("%s tooltip sections = %+v, want %+v", ref, info.Sections, want)
 		}
 		if info.Title != strings.TrimPrefix(ref, "component:") {
@@ -430,7 +431,7 @@ func TestSystemInternalGraph_InternalViewAnnotation(t *testing.T) {
 		t.Errorf("api:api tooltip type = %q, want openapi", got)
 	}
 	// Every API in the internal view belongs to the system it is of.
-	for _, a := range res.Metadata.Nodes["api:api"].TooltipAttrs {
+	for _, a := range res.Metadata.Nodes["api:api"].Attrs {
 		if a.Key == "system" {
 			t.Errorf("api:api tooltip names its system, which the view is of: %v", a)
 		}

@@ -1367,7 +1367,7 @@ func TestTooltipRoutesKeepTheGitRef(t *testing.T) {
 	meta := &dot.SVGGraphMetadata{
 		Nodes: map[string]*dot.NodeInfo{"system:a": {}},
 		Edges: map[string]*dot.EdgeInfo{"svg-edge-0": {
-			Sections: []dot.TooltipSection{{Title: "APIs", Items: []dot.TooltipItem{{Ref: "api:b-api", Label: "b-api"}}}},
+			Tooltip: dot.Tooltip{Sections: []dot.TooltipSection{{Title: "APIs", Items: []dot.TooltipItem{{Ref: "api:b-api", Label: "b-api"}}}}},
 		}},
 	}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)

@@ -222,7 +222,7 @@ func TestLabelsOnlyWhereTheirEntitiesAreDrawn(t *testing.T) {
 					detail, e.From, e.To, e.Label)
 			}
 			// Neither do the label's attributes.
-			for _, a := range e.TooltipAttrs {
+			for _, a := range e.Attrs {
 				t.Errorf("detail=%v: arrow %s -> %s carries %q: %q",
 					detail, e.From, e.To, a.Key, a.Value)
 			}

@@ -70,9 +70,7 @@ func (o *omittedRelationships) apply(meta *dot.SVGGraphMetadata) {
 		var sections []dot.TooltipSection
 		n := 0
 		for _, title := range o.titles {
-			items := slices.SortedFunc(maps.Values(bySection[title]), func(a, b dot.TooltipItem) int {
-				return cmp.Compare(a.Label, b.Label)
-			})
+			items := sortedItems(bySection[title])
 			if len(items) == 0 {
 				continue
 			}
@@ -87,20 +85,19 @@ func (o *omittedRelationships) apply(meta *dot.SVGGraphMetadata) {
 			if n == 1 {
 				title = "1 relationship not drawn"
 			}
-			info.Badge = &dot.NodeBadge{Text: fmt.Sprint(n), Title: title, Sections: sections}
+			info.Badge = &dot.NodeBadge{
+				Text:    fmt.Sprint(n),
+				Tooltip: dot.Tooltip{Title: title, Sections: sections},
+			}
 			continue
 		}
 		// The other end lists them in one block, a row per kind of
 		// relationship, which keeps the tooltip short: there are few of them.
 		notDrawn := dot.TooltipSection{Title: "Not drawn"}
 		for _, s := range sections {
-			labels := make([]string, len(s.Items))
-			for i, it := range s.Items {
-				labels[i] = it.Label
-			}
-			notDrawn.Attrs = append(notDrawn.Attrs, dot.TooltipAttr{
+			notDrawn.Rows = append(notDrawn.Rows, dot.TooltipRow{
 				Key:   strings.ToLower(s.Title[:1]) + s.Title[1:],
-				Value: strings.Join(labels, ", "),
+				Items: s.Items,
 			})
 		}
 		info.Sections = append(info.Sections, notDrawn)
@@ -108,6 +105,13 @@ func (o *omittedRelationships) apply(meta *dot.SVGGraphMetadata) {
 			info.Title = o.names[ref]
 		}
 	}
+}
+
+// sortedItems returns the items of m sorted by label.
+func sortedItems(m map[string]dot.TooltipItem) []dot.TooltipItem {
+	return slices.SortedFunc(maps.Values(m), func(a, b dot.TooltipItem) int {
+		return cmp.Compare(a.Label, b.Label)
+	})
 }
 
 // internalViewMode returns how the internal view that e is a part of draws it,

@@ -5,9 +5,6 @@ package svg
 
 import (
 	"context"
-	"maps"
-	"slices"
-	"strings"
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/dot"
@@ -149,7 +146,7 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *S
 func (r *render) addOtherSystems(system *catalog.System, meta *dot.SVGGraphMetadata) {
 	type partInfo struct {
 		part    catalog.Entity
-		systems map[DependencyDir]map[string]string // direction -> system ref -> qualified name
+		systems map[DependencyDir]map[string]dot.TooltipItem // direction -> system ref -> item
 	}
 	parts := map[string]*partInfo{}
 	for _, nb := range r.systemNeighbors(system) {
@@ -162,13 +159,14 @@ func (r *render) addOtherSystems(system *catalog.System, meta *dot.SVGGraphMetad
 			}
 			pi := parts[part.GetRef().String()]
 			if pi == nil {
-				pi = &partInfo{part: part, systems: map[DependencyDir]map[string]string{}}
+				pi = &partInfo{part: part, systems: map[DependencyDir]map[string]dot.TooltipItem{}}
 				parts[part.GetRef().String()] = pi
 			}
 			if pi.systems[nb.direction] == nil {
-				pi.systems[nb.direction] = map[string]string{}
+				pi.systems[nb.direction] = map[string]dot.TooltipItem{}
 			}
-			pi.systems[nb.direction][nb.system.GetRef().String()] = nb.system.GetQName()
+			ref := nb.system.GetRef().String()
+			pi.systems[nb.direction][ref] = dot.TooltipItem{Ref: ref, Label: nb.system.GetQName()}
 		}
 	}
 	keys := []struct {
@@ -185,10 +183,10 @@ func (r *render) addOtherSystems(system *catalog.System, meta *dot.SVGGraphMetad
 		}
 		section := dot.TooltipSection{Title: "Other systems"}
 		for _, k := range keys {
-			if names := pi.systems[k.dir]; len(names) > 0 {
-				section.Attrs = append(section.Attrs, dot.TooltipAttr{
+			if systems := pi.systems[k.dir]; len(systems) > 0 {
+				section.Rows = append(section.Rows, dot.TooltipRow{
 					Key:   k.key,
-					Value: strings.Join(slices.Sorted(maps.Values(names)), ", "),
+					Items: sortedItems(systems),
 				})
 			}
 		}

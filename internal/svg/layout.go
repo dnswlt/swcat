@@ -229,13 +229,11 @@ func (r *render) nodeLayout(e catalog.Entity) dot.NodeLayout {
 		tooltipTitle = e.GetQName()
 	}
 	return dot.NodeLayout{
-		Labels:       r.labels(e),
-		FillColor:    fillColor,
-		BorderColor:  borderColor,
-		Shape:        r.shape(e),
-		TooltipTitle: tooltipTitle,
-		TooltipType:  tooltipType,
-		TooltipAttrs: tooltipAttrs,
+		Labels:      r.labels(e),
+		FillColor:   fillColor,
+		BorderColor: borderColor,
+		Shape:       r.shape(e),
+		Tooltip:     dot.Tooltip{Title: tooltipTitle, Type: tooltipType, Attrs: tooltipAttrs},
 	}
 }
 
@@ -284,9 +282,11 @@ func (r *render) edgeLabelLayout(src, dst catalog.Entity, ref *catalog.LabelRef,
 		labelParts = append(labelParts, strings.Join(otherKeys, "/"))
 	}
 	return dot.EdgeLayout{
-		Label:        joinWrap(labelParts, " · ", 20),
-		Style:        style,
-		TooltipTitle: src.GetQName() + " → " + dst.GetQName(),
-		TooltipAttrs: tooltipAttrs,
+		Label: joinWrap(labelParts, " · ", 20),
+		Style: style,
+		Tooltip: dot.Tooltip{
+			Title: src.GetQName() + " → " + dst.GetQName(),
+			Attrs: tooltipAttrs,
+		},
 	}
 }

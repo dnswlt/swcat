@@ -151,10 +151,8 @@ func (b *diagramBuilder) node(e catalog.Entity) *sysview.Node {
 	}
 
 	b.meta.Nodes[id] = &dot.NodeInfo{
-		Label:        strings.Join(texts, "\n"),
-		Title:        layout.TooltipTitle,
-		Type:         layout.TooltipType,
-		TooltipAttrs: layout.TooltipAttrs,
+		Label:   strings.Join(texts, "\n"),
+		Tooltip: layout.Tooltip,
 	}
 	return n
 }
@@ -173,9 +171,9 @@ func (b *diagramBuilder) edge(src, dst catalog.Entity, dep *extSysPartDep, class
 	}
 	// The title makes every arrow hoverable, whether or not it says more.
 	info := &dot.EdgeInfo{
-		From:  e.From,
-		To:    e.To,
-		Title: src.GetQName() + " → " + dst.GetQName(),
+		From:    e.From,
+		To:      e.To,
+		Tooltip: dot.Tooltip{Title: src.GetQName() + " → " + dst.GetQName()},
 	}
 
 	// A label describes a relationship between two particular entities, so it
@@ -184,8 +182,7 @@ func (b *diagramBuilder) edge(src, dst catalog.Entity, dep *extSysPartDep, class
 		layout := b.edgeLabelLayout(src, dst, rel.ref, dot.ESNormal)
 		e.Label = layout.Label
 		info.Label = layout.Label
-		info.Title = layout.TooltipTitle
-		info.TooltipAttrs = layout.TooltipAttrs
+		info.Tooltip = layout.Tooltip
 	} else {
 		// The arrow stands for relationships between entities that are not
 		// drawn, so it names what they use.

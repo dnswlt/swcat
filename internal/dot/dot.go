@@ -13,44 +13,57 @@ import (
 )
 
 type NodeInfo struct {
-	Label        string        `json:"label"`
-	Title        string        `json:"title,omitempty"`        // Optional tooltip title (typically the entity's qname).
-	Type         string        `json:"type,omitempty"`         // Optional entity type, shown next to the tooltip title.
-	TooltipAttrs []TooltipAttr `json:"tooltipAttrs,omitempty"` // Optional key/value pairs to be displayed in tooltips.
-	// Optional lists of entities, such as relationships the view leaves out.
-	Sections []TooltipSection `json:"sections,omitempty"`
+	Label string `json:"label"`
+	Tooltip
 	// Optional badge on the node's upper right corner, which the frontend
 	// draws on top of the SVG.
 	Badge *NodeBadge `json:"badge,omitempty"`
 }
 
 // NodeBadge is a small marker on a node that says something the drawing does
-// not show, such as relationships a view leaves out. Hovering it shows Title and
-// the first entities of Sections; clicking it pins a tooltip with all of them.
+// not show, such as relationships a view leaves out. Hovering it shows its
+// tooltip with the first entities of its sections; clicking it pins a tooltip
+// with all of them.
 type NodeBadge struct {
-	Text     string           `json:"text"`
-	Title    string           `json:"title"`
-	Sections []TooltipSection `json:"sections,omitempty"`
+	Text string `json:"text"`
+	Tooltip
 }
 
 type EdgeInfo struct {
-	From         string        `json:"from"`                   // From entity reference (e.g. api:ns1/super-api).
-	To           string        `json:"to"`                     // To entity reference.
-	Label        string        `json:"label"`                  // Optional edge label.
-	Title        string        `json:"title,omitempty"`        // Optional tooltip title (e.g. "src qname → dst qname").
-	TooltipAttrs []TooltipAttr `json:"tooltipAttrs,omitempty"` // Optional key/value pairs to be displayed in tooltips.
+	From  string `json:"from"`  // From entity reference (e.g. api:ns1/super-api).
+	To    string `json:"to"`    // To entity reference.
+	Label string `json:"label"` // Optional edge label.
+	Tooltip
+}
+
+// Tooltip is what the frontend shows when a node, edge or badge is hovered.
+// It is embedded in their sidecar entries, which is where its fields appear in
+// the JSON. An empty title means no tooltip, unless there are sections.
+type Tooltip struct {
+	Title string        `json:"title,omitempty"`        // Typically the entity's qname, or "src → dst" for an edge.
+	Type  string        `json:"type,omitempty"`         // Optional entity type, shown next to the title.
+	Attrs []TooltipAttr `json:"tooltipAttrs,omitempty"` // Optional key/value pairs.
 	// Optional lists of entities, e.g. the APIs behind an arrow that stands for
 	// several relationships. They can be long, which is why the frontend shows
-	// all of them only once the edge is pinned.
+	// all of them only once the tooltip is pinned.
 	Sections []TooltipSection `json:"sections,omitempty"`
 }
 
 // TooltipSection is a titled list of entities shown in a tooltip, or, with
-// Attrs, a titled block of key/value rows, for short lists grouped by a key.
+// Rows, a titled block of rows that each list entities under a key, for short
+// lists grouped by a key.
 type TooltipSection struct {
 	Title string        `json:"title"`
 	Items []TooltipItem `json:"items,omitempty"`
-	Attrs []TooltipAttr `json:"attrs,omitempty"`
+	Rows  []TooltipRow  `json:"rows,omitempty"`
+}
+
+// TooltipRow is a row of a TooltipSection: entities listed under a key, on
+// one line. They count toward the frontend's limit on a hover tooltip's
+// entities like those of a list.
+type TooltipRow struct {
+	Key   string        `json:"key"`
+	Items []TooltipItem `json:"items"`
 }
 
 // TooltipItem is one entity in a TooltipSection.
@@ -133,13 +146,11 @@ func (r *dotRunner) Close() error {
 type NodeLayout struct {
 	// Labels is the list of label lines for the node. Each entry renders on its
 	// own line. If empty, the node has no label.
-	Labels       []NodeLabel
-	FillColor    string // Either hex ("#ff00aa") or a well-known color name ("red").
-	BorderColor  string
-	Shape        NodeShape
-	TooltipTitle string        // Optional title shown at the top of the hover tooltip.
-	TooltipType  string        // Optional entity type, shown next to the title.
-	TooltipAttrs []TooltipAttr // Optional key/value pairs surfaced as a hover tooltip on the node.
+	Labels      []NodeLabel
+	FillColor   string // Either hex ("#ff00aa") or a well-known color name ("red").
+	BorderColor string
+	Shape       NodeShape
+	Tooltip     Tooltip // Optional hover tooltip.
 }
 
 // LabelStyle controls font styling for a NodeLabel line.
@@ -361,10 +372,9 @@ type TooltipAttr struct {
 }
 
 type EdgeLayout struct {
-	Label        string
-	Style        EdgeStyle
-	TooltipTitle string
-	TooltipAttrs []TooltipAttr
+	Label   string
+	Style   EdgeStyle
+	Tooltip Tooltip
 }
 
 type Edge struct {
@@ -429,10 +439,8 @@ func (dw *Writer) AddNode(node Node) {
 		node.ID, node.ID, label, borderColor, fillColor, node.dotShape(), node.dotStyle())
 	fmt.Fprintln(dw.w)
 	dw.nodeInfo[node.ID] = &NodeInfo{
-		Label:        node.Label(),
-		Title:        node.Layout.TooltipTitle,
-		Type:         node.Layout.TooltipType,
-		TooltipAttrs: node.Layout.TooltipAttrs,
+		Label:   node.Label(),
+		Tooltip: node.Layout.Tooltip,
 	}
 }
 
@@ -487,11 +495,10 @@ func (dw *Writer) AddEdge(edge Edge) {
 	}
 
 	dw.edgeInfo[edgeID] = &EdgeInfo{
-		From:         edge.From,
-		To:           edge.To,
-		Label:        edge.Layout.Label,
-		Title:        edge.Layout.TooltipTitle,
-		TooltipAttrs: edge.Layout.TooltipAttrs,
+		From:    edge.From,
+		To:      edge.To,
+		Label:   edge.Layout.Label,
+		Tooltip: edge.Layout.Tooltip,
 	}
 
 	if edge.Layout.Label != "" {
