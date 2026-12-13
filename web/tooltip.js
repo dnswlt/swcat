@@ -32,34 +32,48 @@ export function createTooltip() {
     document.body.appendChild(pinned);
 }
 
+// Renders key/value pairs as rows of the two-column grid.
+function attrRows(attrs) {
+    return attrs.map(a => `<dt>${escapeHTML(a.Key)}</dt><dd>${escapeHTML(a.Value)}</dd>`).join('');
+}
+
 /**
  * Renders the content of a tooltip for a node or edge, given its metadata
  * entry, or returns '' if the entry has nothing to say. Lists stop after limit
  * entries in all; routes maps entity refs to URLs, which turns entries into
  * links. pinnable says whether a click shows the full list, which is the case
  * for edges and badges, but not for nodes: clicking one opens the entity.
+ *
+ * Sections of key/value rows are short, so they are shown in full, and they
+ * share one grid with the attributes, each under a small heading: that keeps
+ * the keys aligned and the tooltip compact. Sections of entities are lists.
  */
 export function tooltipContent(info, { limit = Infinity, routes = null, pinnable = true } = {}) {
     const title = info?.title || '';
+    const type = info?.type || '';
     const attrs = info?.tooltipAttrs || [];
     const sections = info?.sections || [];
     if (!title && attrs.length === 0 && sections.length === 0) return '';
 
+    const groups = sections.filter(s => s.attrs?.length);
+    const lists = sections.filter(s => !s.attrs?.length);
+
     let content = '';
     if (title) {
-        content += `<div class="tooltip-title">${escapeHTML(title)}</div>`;
+        const typeHTML = type ? `<span class="tooltip-type">${escapeHTML(type)}</span>` : '';
+        content += `<div class="tooltip-title"><span>${escapeHTML(title)}</span>${typeHTML}</div>`;
     }
-    if (attrs.length > 0) {
-        content += '<dl class="tooltip-attrs">';
-        attrs.forEach(attr => {
-            content += `<dt>${escapeHTML(attr.Key)}</dt><dd>${escapeHTML(attr.Value)}</dd>`;
-        });
+    if (attrs.length > 0 || groups.length > 0) {
+        content += '<dl class="tooltip-attrs">' + attrRows(attrs);
+        for (const g of groups) {
+            content += `<div class="tooltip-group">${escapeHTML(g.title)}</div>` + attrRows(g.attrs);
+        }
         content += '</dl>';
     }
 
     let left = limit;
     let hidden = 0;
-    for (const section of sections) {
+    for (const section of lists) {
         const items = section.items || [];
         const shown = items.slice(0, Math.max(0, left));
         left -= shown.length;

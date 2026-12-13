@@ -57,3 +57,21 @@ test('a node tooltip does not offer to show all: a click opens the entity', () =
     assert.match(html, /\+2 more</);
     assert.doesNotMatch(html, /click/);
 });
+
+test('a section of key/value rows is shown in full, in the attribute grid', () => {
+    const info = {
+        title: 'c',
+        tooltipAttrs: [{ Key: 'system', Value: 's' }],
+        sections: [{ title: 'Not drawn', attrs: [{ Key: 'depends on', Value: 'db, cache' }] }],
+    };
+    const html = tooltipContent(info, { limit: 0 });
+    // One grid: the section's heading and rows follow the attributes in it.
+    assert.equal(count(html, '<dl'), 1);
+    assert.match(html, /<dd>s<\/dd><div class="tooltip-group">Not drawn<\/div><dt>depends on<\/dt><dd>db, cache<\/dd>/);
+    assert.doesNotMatch(html, /more/);
+});
+
+test('the type is shown next to the title', () => {
+    const html = tooltipContent({ title: 'comp', type: 'service' });
+    assert.match(html, /<div class="tooltip-title"><span>comp<\/span><span class="tooltip-type">service<\/span><\/div>/);
+});

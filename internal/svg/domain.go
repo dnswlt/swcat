@@ -215,7 +215,7 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 	dw.EndCluster()
 
 	seen := map[string]bool{}
-	omitted := newOmittedRelationships("Uses", "Used by")
+	omitted := newOmittedRelationships("Outgoing", "Incoming")
 	for _, sRef := range domain.GetSystems() {
 		s := r.repo.System(sRef)
 		if !own[sRef.String()] {
@@ -233,8 +233,8 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 			srcOff := internalViewMode(src) == catalog.InternalViewNoEdges
 			dstOff := internalViewMode(dst) == catalog.InternalViewNoEdges
 			if srcOff || dstOff {
-				omitted.add(src, "Uses", dst, srcOff)
-				omitted.add(dst, "Used by", src, dstOff)
+				omitted.add(src, "Outgoing", dst, srcOff)
+				omitted.add(dst, "Incoming", src, dstOff)
 				continue
 			}
 			key := src.GetRef().String() + " -> " + dst.GetRef().String()

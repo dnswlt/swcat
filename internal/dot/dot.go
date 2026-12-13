@@ -15,6 +15,7 @@ import (
 type NodeInfo struct {
 	Label        string        `json:"label"`
 	Title        string        `json:"title,omitempty"`        // Optional tooltip title (typically the entity's qname).
+	Type         string        `json:"type,omitempty"`         // Optional entity type, shown next to the tooltip title.
 	TooltipAttrs []TooltipAttr `json:"tooltipAttrs,omitempty"` // Optional key/value pairs to be displayed in tooltips.
 	// Optional lists of entities, such as relationships the view leaves out.
 	Sections []TooltipSection `json:"sections,omitempty"`
@@ -44,10 +45,12 @@ type EdgeInfo struct {
 	Sections []TooltipSection `json:"sections,omitempty"`
 }
 
-// TooltipSection is a titled list of entities shown in a tooltip.
+// TooltipSection is a titled list of entities shown in a tooltip, or, with
+// Attrs, a titled block of key/value rows, for short lists grouped by a key.
 type TooltipSection struct {
 	Title string        `json:"title"`
-	Items []TooltipItem `json:"items"`
+	Items []TooltipItem `json:"items,omitempty"`
+	Attrs []TooltipAttr `json:"attrs,omitempty"`
 }
 
 // TooltipItem is one entity in a TooltipSection.
@@ -135,6 +138,7 @@ type NodeLayout struct {
 	BorderColor  string
 	Shape        NodeShape
 	TooltipTitle string        // Optional title shown at the top of the hover tooltip.
+	TooltipType  string        // Optional entity type, shown next to the title.
 	TooltipAttrs []TooltipAttr // Optional key/value pairs surfaced as a hover tooltip on the node.
 }
 
@@ -427,6 +431,7 @@ func (dw *Writer) AddNode(node Node) {
 	dw.nodeInfo[node.ID] = &NodeInfo{
 		Label:        node.Label(),
 		Title:        node.Layout.TooltipTitle,
+		Type:         node.Layout.TooltipType,
 		TooltipAttrs: node.Layout.TooltipAttrs,
 	}
 }

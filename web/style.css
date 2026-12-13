@@ -35,12 +35,23 @@
     }
 
     .rich-tooltip .tooltip-title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
         font-weight: 600;
         font-size: 0.9em;
         padding-bottom: 6px;
         margin-bottom: 6px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.15);
         word-break: break-all;
+    }
+    /* The entity's type, right of its name: one word, not worth a row. */
+    .rich-tooltip .tooltip-type {
+        font-weight: 400;
+        color: #9ca3af; /* gray-400 */
+        word-break: normal;
+        white-space: nowrap;
     }
 
     .rich-tooltip .tooltip-attrs {
@@ -58,6 +69,21 @@
         font-weight: 500;
     }
 
+    /* A heading inside the attribute grid, over the rows of one section, as
+       the uppercase headings on entity pages. */
+    .rich-tooltip .tooltip-group {
+        grid-column: 1 / -1;
+        margin-top: 4px;
+        font-size: 0.85em;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #9ca3af; /* gray-400 */
+    }
+    .rich-tooltip .tooltip-group:first-child {
+        margin-top: 0;
+    }
+
     .rich-tooltip .tooltip-attrs dd {
         margin: 0;
         word-break: break-word;
@@ -66,12 +92,10 @@
     .rich-tooltip .tooltip-section {
         font-size: 0.85em;
     }
+    /* Each list starts a block of its own, so that its heading does not read
+       as one more attribute, or as part of the list before it. */
+    .rich-tooltip .tooltip-attrs + .tooltip-section,
     .rich-tooltip .tooltip-section + .tooltip-section {
-        margin-top: 6px;
-    }
-    /* Lists that follow attributes start a block of their own, so that their
-       heading does not read as one more attribute. */
-    .rich-tooltip .tooltip-attrs + .tooltip-section {
         margin-top: 6px;
         padding-top: 6px;
         border-top: 1px solid rgba(255, 255, 255, 0.15);

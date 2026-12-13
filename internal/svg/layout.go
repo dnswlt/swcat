@@ -173,32 +173,40 @@ func (r *render) labels(e catalog.Entity) []dot.NodeLabel {
 	return labels
 }
 
-// nodeTooltipAttrs builds the tooltip attributes for a node: what the box does
-// not show, on the views where it helps. On system and component views, the
-// parts of a system show their type, and API nodes also the system they belong
-// to and who provides them, since seeing the implementing component is useful
-// when many APIs from different systems appear together.
+// nodeTooltipType returns the type a node's tooltip shows next to its title:
+// on system and component views, that of the parts of a system, which the box
+// does not show.
+func (r *render) nodeTooltipType(e catalog.Entity) string {
+	if r.kind != DiagramSystem && r.kind != DiagramComponent {
+		return ""
+	}
+	switch e.(type) {
+	case *catalog.Component, *catalog.API, *catalog.Resource:
+		return e.GetType()
+	}
+	return ""
+}
+
+// nodeTooltipAttrs builds the tooltip attributes for a node. On system and
+// component views, API nodes get the system they belong to and who provides
+// them, since seeing the implementing component is useful when many APIs from
+// different systems appear together. The system is left out where it is the
+// one the diagram is of, as for every API in a system's internal view.
 func (r *render) nodeTooltipAttrs(e catalog.Entity) []dot.TooltipAttr {
 	if r.kind != DiagramSystem && r.kind != DiagramComponent {
 		return nil
 	}
 	var attrs []dot.TooltipAttr
-	switch e.(type) {
-	case *catalog.Component, *catalog.API, *catalog.Resource:
-		if t := e.GetType(); t != "" {
-			attrs = append(attrs, dot.TooltipAttr{Key: "type", Value: t})
-		}
-	}
 	if a, ok := e.(*catalog.API); ok {
 		providers := a.GetProviders()
 		names := make([]string, len(providers))
 		for i, p := range providers {
 			names[i] = p.QName()
 		}
-		attrs = append(attrs,
-			dot.TooltipAttr{Key: "system", Value: a.GetSystem().QName()},
-			dot.TooltipAttr{Key: "provided by", Value: strings.Join(names, ", ")},
-		)
+		if r.focalEntity == nil || !a.GetSystem().Equal(r.focalEntity.GetRef()) {
+			attrs = append(attrs, dot.TooltipAttr{Key: "system", Value: a.GetSystem().QName()})
+		}
+		attrs = append(attrs, dot.TooltipAttr{Key: "provided by", Value: strings.Join(names, ", ")})
 	}
 	return attrs
 }
@@ -212,11 +220,12 @@ func (r *render) nodeLayout(e catalog.Entity) dot.NodeLayout {
 			borderColor = c
 		}
 	}
+	tooltipType := r.nodeTooltipType(e)
 	tooltipAttrs := r.nodeTooltipAttrs(e)
 	// Only attach a tooltip title when there is something else to show; this
-	// keeps node hover gated on the presence of attrs.
+	// keeps node hover gated on the presence of a type or attrs.
 	tooltipTitle := ""
-	if len(tooltipAttrs) > 0 {
+	if tooltipType != "" || len(tooltipAttrs) > 0 {
 		tooltipTitle = e.GetQName()
 	}
 	return dot.NodeLayout{
@@ -225,6 +234,7 @@ func (r *render) nodeLayout(e catalog.Entity) dot.NodeLayout {
 		BorderColor:  borderColor,
 		Shape:        r.shape(e),
 		TooltipTitle: tooltipTitle,
+		TooltipType:  tooltipType,
 		TooltipAttrs: tooltipAttrs,
 	}
 }

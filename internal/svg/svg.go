@@ -3,7 +3,9 @@ package svg
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/dot"
@@ -409,18 +411,76 @@ func internalViewMode(e catalog.Entity) string {
 	return e.GetMetadata().Annotations[catalog.AnnotInternalView]
 }
 
+// addOtherSystems names, in the tooltip of each drawn part of system, the other
+// systems it has outgoing or incoming relationships with, which the internal
+// view does not draw. It names the systems rather than their parts: a widely
+// used API can have dozens of consumers, too many for a tooltip, and the
+// external view shows the parts.
+func (r *render) addOtherSystems(system *catalog.System, meta *dot.SVGGraphMetadata) {
+	type partInfo struct {
+		part    catalog.Entity
+		systems map[DependencyDir]map[string]string // direction -> system ref -> qualified name
+	}
+	parts := map[string]*partInfo{}
+	for _, nb := range r.systemNeighbors(system) {
+		for _, rel := range nb.rels {
+			// The relationship's end in system: its source if the neighbor is
+			// depended on, its target if the neighbor depends on it.
+			part := rel.from
+			if nb.direction == DirIncoming {
+				part = rel.to
+			}
+			pi := parts[part.GetRef().String()]
+			if pi == nil {
+				pi = &partInfo{part: part, systems: map[DependencyDir]map[string]string{}}
+				parts[part.GetRef().String()] = pi
+			}
+			if pi.systems[nb.direction] == nil {
+				pi.systems[nb.direction] = map[string]string{}
+			}
+			pi.systems[nb.direction][nb.system.GetRef().String()] = nb.system.GetQName()
+		}
+	}
+	keys := []struct {
+		dir DependencyDir
+		key string
+	}{
+		{DirOutgoing, "outgoing"},
+		{DirIncoming, "incoming"},
+	}
+	for id, pi := range parts {
+		info := meta.Nodes[id]
+		if info == nil {
+			continue // not drawn
+		}
+		section := dot.TooltipSection{Title: "Other systems"}
+		for _, k := range keys {
+			if names := pi.systems[k.dir]; len(names) > 0 {
+				section.Attrs = append(section.Attrs, dot.TooltipAttr{
+					Key:   k.key,
+					Value: strings.Join(slices.Sorted(maps.Values(names)), ", "),
+				})
+			}
+		}
+		info.Sections = append(info.Sections, section)
+		if info.Title == "" {
+			info.Title = pi.part.GetQName()
+		}
+	}
+}
+
 // internalSectionsByStyle names, for an edge of the internal view, how the
 // relationship reads from its source and from its target. They are the
 // sections that list relationships the view leaves out.
 var internalSectionsByStyle = map[dot.EdgeStyle][2]string{
 	dot.ESProvidedBy: {"Provided by", "Provides"},
 	dot.ESNormal:     {"Consumes", "Consumed by"},
-	dot.ESDependsOn:  {"Depends on", "Used by"},
+	dot.ESDependsOn:  {"Depends on", "Incoming"},
 }
 
 // internalSectionTitles is the order in which they are listed.
 var internalSectionTitles = []string{
-	"Provides", "Provided by", "Consumes", "Consumed by", "Depends on", "Used by",
+	"Provides", "Provided by", "Consumes", "Consumed by", "Depends on", "Incoming",
 }
 
 func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *SystemInternalViewOptions) *dot.DotSource {
@@ -521,6 +581,7 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *S
 	dw.End()
 
 	res := dw.Result()
+	r.addOtherSystems(system, res.Metadata)
 	omitted.apply(res.Metadata)
 	return res
 }

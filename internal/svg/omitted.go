@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/dot"
@@ -89,10 +90,20 @@ func (o *omittedRelationships) apply(meta *dot.SVGGraphMetadata) {
 			info.Badge = &dot.NodeBadge{Text: fmt.Sprint(n), Title: title, Sections: sections}
 			continue
 		}
+		// The other end lists them in one block, a row per kind of
+		// relationship, which keeps the tooltip short: there are few of them.
+		notDrawn := dot.TooltipSection{Title: "Not drawn"}
 		for _, s := range sections {
-			s.Title += " (not drawn)"
-			info.Sections = append(info.Sections, s)
+			labels := make([]string, len(s.Items))
+			for i, it := range s.Items {
+				labels[i] = it.Label
+			}
+			notDrawn.Attrs = append(notDrawn.Attrs, dot.TooltipAttr{
+				Key:   strings.ToLower(s.Title[:1]) + s.Title[1:],
+				Value: strings.Join(labels, ", "),
+			})
 		}
+		info.Sections = append(info.Sections, notDrawn)
 		if info.Title == "" {
 			info.Title = o.names[ref]
 		}

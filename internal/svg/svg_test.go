@@ -201,10 +201,47 @@ func TestSystemInternalGraph_Topology(t *testing.T) {
 	}
 }
 
-// Hiding edge labels removes them from the diagram, but not from the tooltip,
-// which is where they can still be read.
-// internalRepo holds system sys, with component comp consuming API api of the
-// same system through a labelled relationship.
+// An API tooltip names the API's system where it is another than the one the
+// diagram is of.
+func TestSystemExternalGraph_APITooltipNamesOtherSystem(t *testing.T) {
+	r := setupRepo(t)
+	res, err := NewRenderer(r, &mockRunner{}, DefaultConfig()).SystemExternalGraph(
+		context.Background(), r.System(&catalog.Ref{Name: "sys-a"}), NewSystemViewOptions(nil, DetailAPIs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := res.Metadata.Nodes["api:api-b"]
+	if info == nil {
+		t.Fatal("api:api-b is not drawn")
+	}
+	if want := (dot.TooltipAttr{Key: "system", Value: "sys-b"}); !slices.Contains(info.TooltipAttrs, want) {
+		t.Errorf("api:api-b tooltip attrs = %v, want them to contain %v", info.TooltipAttrs, want)
+	}
+}
+
+// The internal view draws no other systems, so its parts name the ones they
+// have outgoing or incoming relationships with in their tooltips.
+func TestSystemInternalGraph_OtherSystems(t *testing.T) {
+	r := setupRepo(t)
+	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	for _, tc := range []struct {
+		system, node string
+		want         dot.TooltipAttr
+	}{
+		{"sys-a", "component:comp-a", dot.TooltipAttr{Key: "outgoing", Value: "sys-b"}},
+		{"sys-b", "api:api-b", dot.TooltipAttr{Key: "incoming", Value: "sys-a"}},
+	} {
+		res, err := renderer.SystemInternalGraph(context.Background(), r.System(&catalog.Ref{Name: tc.system}), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sections := res.Metadata.Nodes[tc.node].Sections
+		if len(sections) != 1 || sections[0].Title != "Other systems" || !slices.Equal(sections[0].Attrs, []dot.TooltipAttr{tc.want}) {
+			t.Errorf("%s in %s: tooltip sections = %+v, want Other systems with %v", tc.node, tc.system, sections, tc.want)
+		}
+	}
+}
+
 func internalRepo(t *testing.T) (*repo.Repository, *catalog.System) {
 	t.Helper()
 	r := repo.NewRepository()
@@ -376,21 +413,27 @@ func TestSystemInternalGraph_InternalViewAnnotation(t *testing.T) {
 		if info.Badge != nil {
 			t.Errorf("%s has a badge, but only entities drawn without edges get one", ref)
 		}
-		want := []dot.TooltipSection{{Title: "Consumes (not drawn)", Items: []dot.TooltipItem{{Ref: "api:api", Label: "api"}}}}
+		want := []dot.TooltipSection{{Title: "Not drawn", Attrs: []dot.TooltipAttr{{Key: "consumes", Value: "api"}}}}
 		if !slices.EqualFunc(info.Sections, want, func(x, y dot.TooltipSection) bool {
-			return x.Title == y.Title && slices.Equal(x.Items, y.Items)
+			return x.Title == y.Title && slices.Equal(x.Items, y.Items) && slices.Equal(x.Attrs, y.Attrs)
 		}) {
 			t.Errorf("%s tooltip sections = %+v, want %+v", ref, info.Sections, want)
 		}
 		if info.Title != strings.TrimPrefix(ref, "component:") {
 			t.Errorf("%s tooltip title = %q", ref, info.Title)
 		}
-		if want := []dot.TooltipAttr{{Key: "type", Value: "service"}}; !slices.Equal(info.TooltipAttrs, want) {
-			t.Errorf("%s tooltip attrs = %v, want %v", ref, info.TooltipAttrs, want)
+		if info.Type != "service" {
+			t.Errorf("%s tooltip type = %q, want service", ref, info.Type)
 		}
 	}
-	if attrs := res.Metadata.Nodes["api:api"].TooltipAttrs; len(attrs) == 0 || attrs[0] != (dot.TooltipAttr{Key: "type", Value: "openapi"}) {
-		t.Errorf("api:api tooltip attrs = %v, want the type first", attrs)
+	if got := res.Metadata.Nodes["api:api"].Type; got != "openapi" {
+		t.Errorf("api:api tooltip type = %q, want openapi", got)
+	}
+	// Every API in the internal view belongs to the system it is of.
+	for _, a := range res.Metadata.Nodes["api:api"].TooltipAttrs {
+		if a.Key == "system" {
+			t.Errorf("api:api tooltip names its system, which the view is of: %v", a)
+		}
 	}
 }
 

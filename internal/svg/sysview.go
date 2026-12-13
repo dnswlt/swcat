@@ -153,6 +153,7 @@ func (b *diagramBuilder) node(e catalog.Entity) *sysview.Node {
 	b.meta.Nodes[id] = &dot.NodeInfo{
 		Label:        strings.Join(texts, "\n"),
 		Title:        layout.TooltipTitle,
+		Type:         layout.TooltipType,
 		TooltipAttrs: layout.TooltipAttrs,
 	}
 	return n
