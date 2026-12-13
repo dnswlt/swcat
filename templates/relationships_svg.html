@@ -96,12 +96,15 @@
         {{ if .HiddenChips }}
         Hidden
         {{ range .HiddenChips }}
+        <!-- Each chip names only its own entity: relationships.js builds the
+             request from the URL, which holds the rest of hide=. -->
         <a role="button"
-           href="{{ .Href }}"
-           hx-get="{{ .Href }}"
+           hx-get="{{ $.EntityURL }}"
            hx-target="#svg-wrapper"
            hx-swap="outerHTML"
            hx-push-url="true"
+           data-chip-action="unhide"
+           data-entity-ref="{{ .Ref }}"
            title="Show {{ .Name }} again"
            class="flex items-center gap-1 px-3 py-1 rounded-full cursor-pointer transition-colors bg-gray-100 text-gray-500 hover:bg-gray-200">
             {{ .Name }}<span class="font-bold ml-1" aria-hidden="true">&times;</span>

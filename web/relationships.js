@@ -1,9 +1,12 @@
-// Controls of a relationship view — the external view of a system or of a
-// domain. Both are described by two params:
+// Controls of a relationship view. The external view of a system or of a
+// domain is described by two params:
 //   s=<entity-ref>...  the selected neighbors: systems on a system page,
 //                      domains on a domain page. With nothing selected, every
 //                      neighbor is covered.
 //   detail=<level>     how far into a neighbor the view goes.
+// The internal view of a system has one list param:
+//   hide=<entity-ref>... the entities it leaves out, each shown as a chip that
+//                        brings it back. diagram.js adds to it on shift-click.
 import { onConfigRequest } from './url-params.js';
 
 /** Returns the selection after clicking `ref`, given what is selected now. */
@@ -40,12 +43,16 @@ export function relationshipParams(params, elt, event) {
         // Always explicit: the default level differs per view and may change,
         // and a shared link should keep showing what its author saw.
         result.detail = [elt.dataset.detail];
+    } else if (action === 'unhide') {
+        const ref = elt.dataset.entityRef;
+        result.hide = params.getAll('hide').filter(h => h !== ref);
     }
     return result;
 }
 
 onConfigRequest(
     (elt) => elt.dataset.chipAction === 'detail' ||
-        (elt.dataset.chipAction === 'select' && !!elt.dataset.entityRef),
+        ((elt.dataset.chipAction === 'select' || elt.dataset.chipAction === 'unhide') &&
+            !!elt.dataset.entityRef),
     relationshipParams,
 );

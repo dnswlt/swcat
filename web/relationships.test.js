@@ -62,3 +62,10 @@ test('keys that clash with Object.prototype are dropped', () => {
     assert.equal(Object.getPrototypeOf(result), Object.prototype);
     assert.equal(typeof result.hasOwnProperty, 'function');
 });
+
+test('unhiding drops one entity from hide= and keeps the rest', () => {
+    const params = new URLSearchParams('?view=internal&hide=api:a&hide=resource:db&labels=off');
+    const elt = { dataset: { chipAction: 'unhide', entityRef: 'api:a' } };
+    assert.deepEqual(relationshipParams(params, elt, {}),
+        { view: ['internal'], hide: ['resource:db'], labels: ['off'] });
+});

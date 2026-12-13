@@ -313,15 +313,16 @@ func TestSystemDetail_HiddenEntities(t *testing.T) {
 		t.Error("internal view without hidden entities lacks the shift-click marker or the hint")
 	}
 
-	// test-domain is no part of the system, and not-a-ref no ref at all.
-	body = get("?view=internal&hide=resource:test-resource&hide=api:test-api&hide=domain:test-domain&hide=not-a-ref")
+	// test-domain is no part of the system, the system itself is not drawn in
+	// its internal view, and not-a-ref is no ref at all.
+	body = get("?view=internal&hide=resource:test-resource&hide=api:test-api" +
+		"&hide=domain:test-domain&hide=system:test-system&hide=not-a-ref")
 	if got, want := chips(body), []string{"test-api", "test-resource"}; !slices.Equal(got, want) {
 		t.Errorf("chips = %v, want %v", got, want)
 	}
-	// The chip of test-api brings it back, keeping the other hidden entity and
-	// the view, and dropping the values that were ignored.
-	if !strings.Contains(body, `href="/ui/systems/test-system?hide=resource%3Atest-resource&amp;view=internal"`) {
-		t.Errorf("no chip link that shows test-api again; body:\n%s", body)
+	// Each chip names only its own entity; relationships.js builds the request.
+	if !strings.Contains(body, `data-chip-action="unhide"`) || !strings.Contains(body, `data-entity-ref="api:test-api"`) {
+		t.Errorf("no chip that shows test-api again; body:\n%s", body)
 	}
 
 	// The same hidden set, in another order, is the same diagram.

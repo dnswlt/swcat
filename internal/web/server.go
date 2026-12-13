@@ -275,21 +275,26 @@ func (s *storeData) storeSVG(cacheKey string, svg *svg.Result) {
 }
 
 // hiddenSystemParts resolves the hide= values of a system's internal view to
-// the entities they name, sorted by ref and without duplicates. Values that are
-// not refs to parts of system, or name parts the catalog hides already (see
-// catalog.AnnotInternalView), are dropped, so they get no chip and cannot make
-// the cache hold the same diagram twice.
+// the entities they name, sorted by ref and without duplicates. Values that name
+// none of the components, APIs and resources the view draws, or one the catalog
+// hides already (see catalog.AnnotInternalView), are dropped, so they get no
+// chip and cannot make the cache hold the same diagram twice.
 func hiddenSystemParts(rp *repo.Repository, system *catalog.System, values []string) []catalog.Entity {
+	parts := map[string]bool{}
+	for _, refs := range [][]*catalog.Ref{system.GetComponents(), system.GetAPIs(), system.GetResources()} {
+		for _, ref := range refs {
+			parts[ref.String()] = true
+		}
+	}
 	byRef := map[string]catalog.Entity{}
 	for _, v := range values {
 		ref, err := catalog.ParseRef(v)
-		if err != nil {
+		if err != nil || !parts[ref.String()] {
 			continue
 		}
-		part, ok := rp.Entity(ref).(catalog.SystemPart)
-		if ok && part.GetSystem().Equal(system.GetRef()) &&
-			part.GetMetadata().Annotations[catalog.AnnotInternalView] != catalog.InternalViewHidden {
-			byRef[part.GetRef().String()] = part
+		e := rp.Entity(ref)
+		if e != nil && e.GetMetadata().Annotations[catalog.AnnotInternalView] != catalog.InternalViewHidden {
+			byRef[ref.String()] = e
 		}
 	}
 	var result []catalog.Entity
@@ -616,6 +621,14 @@ type detailOption struct {
 
 // linkOption is one choice of a view control whose choices are links, such as
 // the APIs a component page expands or whether edges have labels.
+// hiddenChip is an entity hidden from an internal view, whose chip brings it
+// back. It names only its own entity: the request is built from the URL, which
+// holds the rest (see web/relationships.js).
+type hiddenChip struct {
+	Name string
+	Ref  string
+}
+
 type linkOption struct {
 	Name   string
 	Href   string
@@ -864,17 +877,9 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 		}
 		// Shift-clicking an entity hides it, and its chip brings it back.
 		params["ShiftClickAction"] = "hide"
-		var chips []linkOption
-		for i, e := range hidden {
-			rest := slices.Concat(hidden[:i], hidden[i+1:])
-			refs := make([]string, len(rest))
-			for j, h := range rest {
-				refs[j] = h.GetRef().String()
-			}
-			chips = append(chips, linkOption{
-				Name: e.GetQName(),
-				Href: setQueryValues(r, "hide", refs).RequestURI(),
-			})
+		var chips []hiddenChip
+		for _, e := range hidden {
+			chips = append(chips, hiddenChip{Name: e.GetQName(), Ref: e.GetRef().String()})
 		}
 		params["HiddenChips"] = chips
 	}
