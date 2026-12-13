@@ -66,7 +66,7 @@ for the environment variables to set.
 
 ### Prerequisites
 
-* Install a recent version of [Go](https://go.dev/) (>= 1.26.4).
+* Install a recent version of [Go](https://go.dev/) (>= 1.26.12).
 * Install `npm` (e.g. via [nvm](https://github.com/nvm-sh/nvm)).
 * Install [Graphviz](https://graphviz.org/download/).
 

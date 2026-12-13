@@ -1,6 +1,6 @@
 # --- Base Image Definitions ---
 ARG NODE_BASE=node:20-alpine
-ARG GO_BASE=golang:1.26.4-alpine
+ARG GO_BASE=golang:1.26.12-alpine
 ARG RUNTIME_BASE=alpine:3.24
 
 # --- Stage 1: build web assets ---
@@ -49,7 +49,8 @@ WORKDIR /app
 # Install graphviz (swcat needs the dot tool) plus Noto Sans, which is the font
 # graphviz uses for SVG layout. The browser loads the same font as a self-hosted
 # web font (see web/main.js), keeping glyph widths in sync with dot's layout pass.
-RUN apk add --no-cache graphviz fontconfig font-noto
+RUN apk upgrade --no-cache \
+    && apk add --no-cache graphviz fontconfig font-noto
 
 # binary
 COPY --from=gobuilder /out/swcat /app/swcat
