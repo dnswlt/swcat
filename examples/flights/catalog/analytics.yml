@@ -28,6 +28,27 @@ spec:
   domain: analytics
 ---
 apiVersion: swcat/v1
+kind: System
+metadata:
+  name: price-insights
+  title: Price Insights
+  description: Forecasts route demand and exposes historical fare trends for dynamic pricing.
+spec:
+  owner: analytics-owner
+  domain: analytics
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  name: price-trends-api
+  description: Provides historical fare trends, route demand scores, and price elasticity signals.
+spec:
+  type: grpc/protobuf
+  lifecycle: production
+  owner: analytics-owner
+  system: price-insights
+---
+apiVersion: swcat/v1
 kind: API
 metadata:
   name: analytics-events-api
@@ -109,3 +130,52 @@ spec:
   dependsOn:
     - resource:raw-events-storage
     - resource:processed-events-storage
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: fare-models-store
+  description: Stores trained route demand forecasts and historical fare trend snapshots.
+spec:
+  type: analytics-database
+  owner: analytics-owner
+  system: price-insights
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: demand-forecast-job
+  description: Consumes booking and search events to train route demand and fare elasticity models.
+  labels:
+    flights/language: python
+  annotations:
+    hexz.me/repo: analytics
+spec:
+  type: job
+  lifecycle: production
+  owner: analytics-owner
+  system: price-insights
+  consumesApis:
+    - booking-events-api
+    - analytics-events-api
+  dependsOn:
+    - resource:fare-models-store
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: price-insights-service
+  description: Serves fare trend queries and demand scores to the pricing engine.
+  labels:
+    flights/language: python
+  annotations:
+    hexz.me/repo: analytics
+spec:
+  type: service
+  lifecycle: production
+  owner: analytics-owner
+  system: price-insights
+  providesApis:
+    - price-trends-api
+  dependsOn:
+    - resource:fare-models-store

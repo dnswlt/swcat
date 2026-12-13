@@ -149,8 +149,15 @@ func TestDomainInternalGraph_InternalViewAnnotation(t *testing.T) {
 			src := runner.lastDotSource
 			if tc.wantNode {
 				badge := res.Metadata.Nodes["system:flights-tickets"].Badge
-				if badge == nil || len(badge.Sections) == 0 || badge.Sections[0].Title != "Incoming" ||
-					!slices.Contains(badge.Sections[0].Items, dot.TooltipItem{Ref: "system:flights-search", Label: "flights-search"}) {
+				var hasIncoming bool
+				if badge != nil {
+					for _, sec := range badge.Sections {
+						if sec.Title == "Incoming" && slices.Contains(sec.Items, dot.TooltipItem{Ref: "system:flights-search", Label: "flights-search"}) {
+							hasIncoming = true
+						}
+					}
+				}
+				if !hasIncoming {
 					t.Errorf("badge of flights-tickets = %+v, want it to list flights-search under Incoming", badge)
 				}
 			}

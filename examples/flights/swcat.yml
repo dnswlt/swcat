@@ -37,13 +37,10 @@ ui:
       template: |
         <p>{{ . }}</p>
 svg:
-  # Show the (programming) language label as a <<stereotype>> on nodes.
-  stereotypeLabels:
-    - foobar.dev/language
   # Highlight nodes with a certain status in different fill colors.
   nodeColors:
     labels:
-      foobar.dev/status:
+      flights/status:
         deprecated: '#f3c1de'
         critical: '#c7398a'
     types:

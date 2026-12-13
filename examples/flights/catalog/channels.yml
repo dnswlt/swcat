@@ -1,0 +1,215 @@
+apiVersion: swcat/v1
+kind: Domain
+metadata:
+  name: channels
+  description: Customer-facing mobile apps and third-party partner distribution channels.
+spec:
+  owner: channels-owner
+  type: commercial
+---
+apiVersion: swcat/v1
+kind: Group
+metadata:
+  name: channels-owner
+  description: The owners of the mobile and partner distribution channels.
+spec:
+  type: team
+  members:
+    - Clara M.
+    - David S.
+    - Elena R.
+  profile:
+    displayName: Channels Owner Group
+    email: channels@example.com
+---
+apiVersion: swcat/v1
+kind: System
+metadata:
+  name: mobile-app
+  title: Mobile App
+  description: Backend-for-frontend and push delivery services for the iOS and Android flight apps.
+spec:
+  owner: channels-owner
+  domain: channels
+---
+apiVersion: swcat/v1
+kind: System
+metadata:
+  name: partner-distribution
+  title: Partner Distribution
+  description: Public APIs, embeddable widgets, and webhook delivery for travel agencies and affiliates.
+spec:
+  owner: channels-owner
+  domain: channels
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  name: mobile-bff-api
+  description: Backend-for-frontend API consumed by the iOS and Android mobile clients.
+spec:
+  type: https/json
+  lifecycle: production
+  owner: channels-owner
+  system: mobile-app
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: mobile-session-cache
+  description: Caches mobile user sessions, device tokens, and recent flight searches.
+spec:
+  type: cache
+  owner: channels-owner
+  system: mobile-app
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: mobile-bff
+  description: Aggregates search, booking, and identity calls for the mobile applications.
+  labels:
+    flights/language: typescript
+  annotations:
+    hexz.me/repo: channels
+spec:
+  type: service
+  lifecycle: production
+  owner: channels-owner
+  system: mobile-app
+  providesApis:
+    - mobile-bff-api
+  consumesApis:
+    - flights-search-api
+    - flights-purchase-api
+    - flights-booking-management-api
+    - sso-api
+    - analytics-events-api
+  dependsOn:
+    - resource:mobile-session-cache
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: mobile-push-service
+  description: Sends flight gate changes and booking confirmation push notifications to mobile devices.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: channels
+spec:
+  type: service
+  lifecycle: production
+  owner: channels-owner
+  system: mobile-app
+  consumesApis:
+    - booking-events-api
+  dependsOn:
+    - resource:mobile-session-cache
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  name: partner-flights-api
+  description: Public REST API for travel agencies and affiliate partners to search and book flights.
+spec:
+  type: rest/openapi
+  lifecycle: production
+  owner: channels-owner
+  system: partner-distribution
+  versions:
+    - version: v1
+      lifecycle: production
+    - version: v2beta
+      lifecycle: experimental
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: partner-config-db
+  description: Stores partner API keys, rate-limit quotas, webhook endpoints, and affiliate commission tiers.
+spec:
+  type: database
+  owner: channels-owner
+  system: partner-distribution
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: partner-api-gateway
+  description: Authenticates partner traffic and routes flight search and booking requests into the core flights domain.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: channels
+spec:
+  type: service
+  lifecycle: production
+  owner: channels-owner
+  system: partner-distribution
+  providesApis:
+    - partner-flights-api
+  consumesApis:
+    - flights-search-api
+    - flights-purchase-api
+    - flights-booking-management-api
+    - sso-api
+    - authz-api
+    - analytics-events-api
+  dependsOn:
+    - component:partner-quota-service
+    - resource:partner-config-db
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: partner-quota-service
+  description: Enforces per-partner rate limits, daily quotas, and affiliate commission rules.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: channels
+spec:
+  type: service
+  lifecycle: production
+  owner: channels-owner
+  system: partner-distribution
+  dependsOn:
+    - resource:partner-config-db
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: affiliate-widget
+  description: Embeddable flight search widget hosted on affiliate travel blogs and comparison sites.
+  labels:
+    flights/language: typescript
+  annotations:
+    hexz.me/repo: channels
+spec:
+  type: service
+  lifecycle: production
+  owner: channels-owner
+  system: partner-distribution
+  consumesApis:
+    - partner-flights-api
+    - analytics-events-api
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: partner-webhooks-job
+  description: Dispatches booking status webhooks and daily commission settlement reports to partners.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: channels
+spec:
+  type: job
+  lifecycle: production
+  owner: channels-owner
+  system: partner-distribution
+  consumesApis:
+    - booking-events-api
+  dependsOn:
+    - resource:partner-config-db

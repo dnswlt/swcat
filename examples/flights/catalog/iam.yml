@@ -2,7 +2,7 @@ apiVersion: swcat/v1
 kind: Domain
 metadata:
   name: iam
-  description: Identity and access management, single sign-on.
+  description: Identity, authentication, single sign-on, and access control.
 spec:
   owner: iam-owner
 ---
@@ -13,6 +13,10 @@ metadata:
   description: The owners of the IAM domain.
 spec:
   type: team
+  members:
+    - Hanna L.
+    - Markus W.
+    - Priya N.
   profile:
     displayName: IAM Owner Group
     email: iam@example.com
@@ -22,7 +26,17 @@ kind: System
 metadata:
   name: iam-system
   title: IAM
-  description: Handles all identity and access management.
+  description: Handles user identities, single sign-on, and multi-factor authentication.
+spec:
+  owner: iam-owner
+  domain: iam
+---
+apiVersion: swcat/v1
+kind: System
+metadata:
+  name: access-control
+  title: Access Control
+  description: Centralized policy evaluation (RBAC/ABAC) and partner API key management.
 spec:
   owner: iam-owner
   domain: iam
@@ -31,7 +45,7 @@ apiVersion: swcat/v1
 kind: API
 metadata:
   name: sso-api
-  description: API for Single Sign-On.
+  description: OIDC Single Sign-On and session lifecycle API.
 spec:
   type: oidc
   lifecycle: production
@@ -39,10 +53,56 @@ spec:
   system: iam-system
 ---
 apiVersion: swcat/v1
+kind: API
+metadata:
+  name: user-management-api
+  description: API for managing user identities and profiles.
+spec:
+  type: grpc/protobuf
+  lifecycle: production
+  owner: iam-owner
+  system: iam-system
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  name: authz-api
+  description: Low-latency authorization policy evaluation and API key verification API.
+spec:
+  type: grpc/protobuf
+  lifecycle: production
+  owner: iam-owner
+  system: access-control
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: identity-db
+  description: Stores user accounts, credential hashes, MFA enrollments, and federated identity links.
+spec:
+  type: database
+  owner: iam-owner
+  system: iam-system
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: session-store
+  description: Stores active OIDC sessions, refresh tokens, and short-lived MFA challenges.
+spec:
+  type: cache
+  owner: iam-owner
+  system: iam-system
+---
+apiVersion: swcat/v1
 kind: Component
 metadata:
   name: sso-service
-  description: The Single Sign-On service.
+  description: The Single Sign-On and OIDC token issuer service.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: iam
 spec:
   type: service
   lifecycle: production
@@ -53,23 +113,22 @@ spec:
       attrs:
         pub: Expired
         rpc: SignIn
----
-apiVersion: swcat/v1
-kind: API
-metadata:
-  name: user-management-api
-  description: API for managing user identities.
-spec:
-  type: grpc/protobuf
-  lifecycle: production
-  owner: iam-owner
-  system: iam-system
+  consumesApis:
+    - analytics-events-api
+  dependsOn:
+    - component:user-management-service
+    - component:mfa-service
+    - resource:session-store
 ---
 apiVersion: swcat/v1
 kind: Component
 metadata:
   name: user-management-service
-  description: The user management service.
+  description: Manages user accounts, profiles, and lifecycle operations.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: iam
 spec:
   type: service
   lifecycle: production
@@ -77,3 +136,106 @@ spec:
   system: iam-system
   providesApis:
     - user-management-api
+  dependsOn:
+    - resource:identity-db
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: mfa-service
+  description: Verifies TOTP codes, WebAuthn passkeys, and one-time verification challenges.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: iam
+spec:
+  type: service
+  lifecycle: production
+  owner: iam-owner
+  system: iam-system
+  consumesApis:
+    - notifications-api
+  dependsOn:
+    - resource:identity-db
+    - resource:session-store
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: iam-audit-exporter
+  description: Exports authentication and identity change logs to the analytics pipeline for security auditing.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: iam
+spec:
+  type: job
+  lifecycle: production
+  owner: iam-owner
+  system: iam-system
+  consumesApis:
+    - analytics-events-api
+  dependsOn:
+    - resource:identity-db
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: policy-store
+  description: Persistent store for RBAC roles, permission policies, and hashed API keys.
+spec:
+  type: database
+  owner: iam-owner
+  system: access-control
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: authz-cache
+  description: Caches compiled policy bundles and active API key metadata for fast authorization checks.
+spec:
+  type: cache
+  owner: iam-owner
+  system: access-control
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: policy-engine
+  description: Evaluates role-based and attribute-based access control rules for internal services.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: iam
+spec:
+  type: service
+  lifecycle: production
+  owner: iam-owner
+  system: access-control
+  providesApis:
+    - authz-api
+  dependsOn:
+    - resource:policy-store
+    - resource:authz-cache
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: api-key-service
+  description: Issues, rotates, and validates service and partner API keys.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: iam
+spec:
+  type: service
+  lifecycle: production
+  owner: iam-owner
+  system: access-control
+  providesApis:
+    - authz-api
+  consumesApis:
+    - user-management-api
+  dependsOn:
+    - resource:policy-store
+    - resource:authz-cache

@@ -269,7 +269,7 @@ func TestCollapsedArrowsNameTheirAPIs(t *testing.T) {
 	want := map[string][]string{
 		"flights-tickets → iam-system":       {"APIs: user-management-api"},
 		"flights-search → flights-tickets":   {"APIs: flights-availability-api"},
-		"flights-frontend → flights-tickets": {"APIs: flights-purchase-api"},
+		"flights-frontend → flights-tickets": {"APIs: flights-booking-management-api", "APIs: flights-purchase-api"},
 	}
 	for title, items := range want {
 		if !slices.Equal(got[title], items) {

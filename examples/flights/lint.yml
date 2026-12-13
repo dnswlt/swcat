@@ -21,6 +21,8 @@ celRules:
 
 reportedGroups:
   - analytics-owner
+  - channels-owner
   - flights-owner
   - iam-owner
+  - notifications-owner
   - payments-owner

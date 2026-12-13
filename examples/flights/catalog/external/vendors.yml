@@ -5,6 +5,7 @@ metadata:
   name: ticket-vendors
   description: External ticket vendor systems.
 spec:
+  type: external
   owner: external/vendor-owner
 ---
 apiVersion: swcat/v1
@@ -27,6 +28,7 @@ metadata:
   title: Ticket Vendor Alpha
   description: Fictitious ticket vendor Alpha.
 spec:
+  type: external
   owner: external/vendor-owner
   domain: external/ticket-vendors
 ---
@@ -50,6 +52,7 @@ metadata:
   title: Ticket Vendor Beta
   description: Fictitious ticket vendor Beta.
 spec:
+  type: external
   owner: external/vendor-owner
   domain: external/ticket-vendors
 ---
@@ -71,8 +74,11 @@ metadata:
   namespace: external
   name: vendor-gamma
   title: Ticket Vendor Gamma
-  description: Fictitious ticket vendor Gamma.
+  description: Legacy XML ticket vendor Gamma, scheduled for retirement.
+  labels:
+    flights/status: deprecated
 spec:
+  type: external
   owner: external/vendor-owner
   domain: external/ticket-vendors
 ---
@@ -81,9 +87,11 @@ kind: API
 metadata:
   namespace: external
   name: vendor-gamma-api
-  description: API for ticket vendor Gamma.
+  description: Legacy XML API for ticket vendor Gamma.
+  labels:
+    flights/status: deprecated
 spec:
   type: https/xml
-  lifecycle: production
+  lifecycle: deprecated
   owner: external/vendor-owner
   system: external/vendor-gamma

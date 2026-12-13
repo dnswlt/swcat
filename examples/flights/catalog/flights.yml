@@ -57,7 +57,7 @@ kind: System
 metadata:
   name: flights-tickets
   title: Flights Tickets
-  description: Handles flight ticket purchases.
+  description: Handles flight ticket purchases, e-ticket issuance, and refunds.
   annotations:
     hexz.me/log-environments: |
       [
@@ -66,6 +66,16 @@ metadata:
         {"name": "int", "logName": "integration"},
         {"name": "prod", "logName": "production"}
       ]
+spec:
+  owner: flights-owner
+  domain: flights
+---
+apiVersion: swcat/v1
+kind: System
+metadata:
+  name: flights-pricing
+  title: Flights Pricing
+  description: Dynamic fare calculation, promotional discounts, and currency conversion.
 spec:
   owner: flights-owner
   domain: flights
@@ -120,6 +130,39 @@ spec:
   system: flights-tickets
 ---
 apiVersion: swcat/v1
+kind: API
+metadata:
+  name: flights-booking-management-api
+  description: API for retrieving itineraries, cancelling reservations, and initiating ticket refunds.
+spec:
+  type: grpc/protobuf
+  lifecycle: production
+  owner: flights-owner
+  system: flights-tickets
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  name: booking-events-api
+  description: Kafka event stream publishing booking confirmed, e-ticket issued, and cancellation events.
+spec:
+  type: kafka/json
+  lifecycle: production
+  owner: flights-owner
+  system: flights-tickets
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  name: flights-pricing-api
+  description: API for dynamic fare quoting, tax calculation, promotional discounts, and currency conversion.
+spec:
+  type: grpc/protobuf
+  lifecycle: production
+  owner: flights-owner
+  system: flights-pricing
+---
+apiVersion: swcat/v1
 kind: Resource
 metadata:
   name: flights-inmem-cache
@@ -141,6 +184,8 @@ spec:
   lifecycle: production
   owner: flights-owner
   system: flights-cache
+  consumesApis:
+    - external/airline-schedules-api
   dependsOn:
     - resource:flights-inmem-cache "populate"
 ---
@@ -179,10 +224,12 @@ spec:
     - flights-search-api
   consumesApis:
     - flights-cache-api
+    - flights-pricing-api
     - analytics-events-api
   dependsOn:
     - component:flights-avail-checker
     - component:flights-routes
+    - resource:search-index
 ---
 apiVersion: swcat/v1
 kind: Component
@@ -203,10 +250,45 @@ spec:
     - flights-availability-api
 ---
 apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: frontend-session-store
+  description: Caches web user sessions and recent flight search state.
+spec:
+  type: cache
+  owner: flights-owner
+  system: flights-frontend
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: edge-gateway
+  description: Edge reverse proxy handling TLS termination, rate limiting, and session token checks for the web frontend.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: flights
+spec:
+  type: service
+  lifecycle: production
+  owner: flights-owner
+  system: flights-frontend
+  consumesApis:
+    - sso-api
+    - authz-api
+  dependsOn:
+    - component:flights-frontend-service
+    - resource:frontend-session-store
+---
+apiVersion: swcat/v1
 kind: Component
 metadata:
   name: flights-frontend-service
   description: The user-facing frontend service.
+  labels:
+    flights/language: typescript
+  annotations:
+    hexz.me/repo: flights
 spec:
   type: service
   lifecycle: production
@@ -215,12 +297,15 @@ spec:
   consumesApis:
     - flights-search-api
     - flights-purchase-api
+    - flights-booking-management-api
     - ref: sso-api
       attrs:
         rpc: SignIn
         sub: Expired
         pub: Heartbeat
     - analytics-events-api
+  dependsOn:
+    - resource:frontend-session-store
 ---
 apiVersion: swcat/v1
 kind: Resource
@@ -231,6 +316,36 @@ spec:
   type: database
   owner: flights-owner
   system: flights-search
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: search-index
+  description: Full-text and geo search index for fast airport, route, and flight schedule lookups.
+spec:
+  type: database
+  owner: flights-owner
+  system: flights-search
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: schedule-indexer
+  description: Indexes airline schedules and updates route popularity scores for flight search.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: flights
+spec:
+  type: job
+  lifecycle: production
+  owner: flights-owner
+  system: flights-search
+  consumesApis:
+    - external/airline-schedules-api
+  dependsOn:
+    - resource:search-index
+    - resource:routes-database
 ---
 apiVersion: swcat/v1
 kind: Component
@@ -267,10 +382,24 @@ spec:
     - external/vendor-gamma-api
 ---
 apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: bookings-db
+  description: Stores flight reservations, PNR records, issued e-tickets, and refund ledger entries.
+spec:
+  type: database
+  owner: flights-owner
+  system: flights-tickets
+---
+apiVersion: swcat/v1
 kind: Component
 metadata:
   name: purchase-forwarder
   description: Forwards purchase requests to the appropriate ticket vendor.
+  labels:
+    flights/language: java
+  annotations:
+    hexz.me/repo: flights
 spec:
   type: service
   lifecycle: production
@@ -279,11 +408,59 @@ spec:
   providesApis:
     - flights-purchase-api
   consumesApis:
+    - flights-pricing-api
     - external/vendor-alpha-api
     - external/vendor-beta-api
     - external/vendor-gamma-api
   dependsOn:
     - component:internal-payment-handler
+    - component:ticket-issuer
+    - resource:bookings-db
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: ticket-issuer
+  description: Persists confirmed reservations, generates e-ticket itineraries, and publishes booking lifecycle events.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: flights
+spec:
+  type: service
+  lifecycle: production
+  owner: flights-owner
+  system: flights-tickets
+  providesApis:
+    - booking-events-api
+    - flights-booking-management-api
+  dependsOn:
+    - resource:bookings-db
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: refund-processor
+  description: Processes booking cancellations, computes fare refund rules, and triggers payment reversals.
+  labels:
+    flights/language: java
+  annotations:
+    hexz.me/repo: flights
+spec:
+  type: service
+  lifecycle: production
+  owner: flights-owner
+  system: flights-tickets
+  providesApis:
+    - flights-booking-management-api
+  consumesApis:
+    - flights-pricing-api
+    - authz-api
+    - credit-card-process
+    - digital-wallet-process
+    - analytics-events-api
+  dependsOn:
+    - resource:bookings-db
 ---
 apiVersion: swcat/v1
 kind: Component
@@ -320,3 +497,82 @@ spec:
   dependsOn:
     - resource:flights-inmem-cache "prewarm"
   subcomponentOf: cache-loader
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: fare-rules-db
+  description: Stores airline fare classes, tax tables, and promotional campaign rules.
+spec:
+  type: database
+  owner: flights-owner
+  system: flights-pricing
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: fx-rates-cache
+  description: Caches live currency exchange rates for multi-currency fare quoting.
+spec:
+  type: cache
+  owner: flights-owner
+  system: flights-pricing
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: pricing-engine
+  description: Calculates final ticket prices including taxes, fees, promotions, and currency conversion.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: flights
+spec:
+  type: service
+  lifecycle: production
+  owner: flights-owner
+  system: flights-pricing
+  providesApis:
+    - flights-pricing-api
+  consumesApis:
+    - price-trends-api
+  dependsOn:
+    - component:promo-evaluator
+    - resource:fare-rules-db
+    - resource:fx-rates-cache
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: promo-evaluator
+  description: Evaluates discount codes, voucher balances, and loyalty tier pricing adjustments.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: flights
+spec:
+  type: service
+  lifecycle: production
+  owner: flights-owner
+  system: flights-pricing
+  dependsOn:
+    - resource:fare-rules-db
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: fx-rates-sync-job
+  description: Periodically refreshes currency exchange rates into the FX cache.
+  labels:
+    flights/language: python
+  annotations:
+    hexz.me/repo: flights
+spec:
+  type: job
+  lifecycle: production
+  owner: flights-owner
+  system: flights-pricing
+  consumesApis:
+    - external/fx-rates-api
+  dependsOn:
+    - resource:fx-rates-cache

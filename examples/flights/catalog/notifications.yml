@@ -1,0 +1,121 @@
+apiVersion: swcat/v1
+kind: Domain
+metadata:
+  name: notifications
+  description: Transactional email and SMS notifications for travelers.
+spec:
+  owner: notifications-owner
+---
+apiVersion: swcat/v1
+kind: Group
+metadata:
+  name: notifications-owner
+  description: The owners of the notifications domain.
+spec:
+  type: team
+  members:
+    - Lukas B.
+    - Sofia K.
+  profile:
+    displayName: Notifications Owner Group
+    email: notifications@example.com
+---
+apiVersion: swcat/v1
+kind: System
+metadata:
+  name: notifications-system
+  title: Notifications
+  description: Renders templates and delivers transactional emails and SMS alerts.
+spec:
+  owner: notifications-owner
+  domain: notifications
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  name: notifications-api
+  description: Synchronous API for sending transactional emails and SMS verification messages.
+spec:
+  type: grpc/protobuf
+  lifecycle: production
+  owner: notifications-owner
+  system: notifications-system
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: notification-queue
+  description: Kafka topics buffering outbound email and SMS delivery tasks with retry queues.
+spec:
+  type: kafka
+  owner: notifications-owner
+  system: notifications-system
+---
+apiVersion: swcat/v1
+kind: Resource
+metadata:
+  name: notification-templates-db
+  description: Stores localized email and SMS templates and user notification preferences.
+spec:
+  type: database
+  owner: notifications-owner
+  system: notifications-system
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: notification-router
+  description: Accepts notification requests and booking events, resolves user contact preferences, and enqueues delivery jobs.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: notifications
+spec:
+  type: service
+  lifecycle: production
+  owner: notifications-owner
+  system: notifications-system
+  providesApis:
+    - notifications-api
+  consumesApis:
+    - booking-events-api
+    - user-management-api
+    - analytics-events-api
+  dependsOn:
+    - resource:notification-queue
+    - resource:notification-templates-db
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: email-sender
+  description: Renders localized HTML itineraries and receipts and dispatches transactional emails.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: notifications
+spec:
+  type: service
+  lifecycle: production
+  owner: notifications-owner
+  system: notifications-system
+  dependsOn:
+    - resource:notification-queue
+    - resource:notification-templates-db
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  name: sms-sender
+  description: Dispatches time-sensitive SMS alerts such as gate changes and MFA verification codes.
+  labels:
+    flights/language: go
+  annotations:
+    hexz.me/repo: notifications
+spec:
+  type: service
+  lifecycle: production
+  owner: notifications-owner
+  system: notifications-system
+  dependsOn:
+    - resource:notification-queue

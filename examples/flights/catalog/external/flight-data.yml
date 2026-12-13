@@ -1,0 +1,85 @@
+apiVersion: swcat/v1
+kind: Domain
+metadata:
+  namespace: external
+  name: flight-data
+  description: Third-party airline schedule and foreign-exchange data feeds.
+spec:
+  type: external
+  owner: external/vendor-owner
+---
+apiVersion: swcat/v1
+kind: System
+metadata:
+  namespace: external
+  name: airline-schedules
+  title: Airline Schedules Feed
+  description: External GDS feed providing airline timetables, routes, and live schedule updates.
+spec:
+  type: external
+  owner: external/vendor-owner
+  domain: external/flight-data
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  namespace: external
+  name: airline-schedules-api
+  description: REST API serving global airline timetables and route schedules.
+spec:
+  type: https/json
+  lifecycle: production
+  owner: external/vendor-owner
+  system: external/airline-schedules
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  namespace: external
+  name: schedules-gateway
+  description: External airline schedule feed endpoint operated by the GDS provider.
+spec:
+  type: external
+  lifecycle: external
+  owner: external/vendor-owner
+  system: external/airline-schedules
+  providesApis:
+    - external/airline-schedules-api
+---
+apiVersion: swcat/v1
+kind: System
+metadata:
+  namespace: external
+  name: fx-rates-provider
+  title: FX Rates Provider
+  description: External market-data provider supplying daily and intraday currency exchange rates.
+spec:
+  type: external
+  owner: external/vendor-owner
+  domain: external/flight-data
+---
+apiVersion: swcat/v1
+kind: API
+metadata:
+  namespace: external
+  name: fx-rates-api
+  description: JSON API returning current currency exchange rates.
+spec:
+  type: https/json
+  lifecycle: production
+  owner: external/vendor-owner
+  system: external/fx-rates-provider
+---
+apiVersion: swcat/v1
+kind: Component
+metadata:
+  namespace: external
+  name: fx-rates-gateway
+  description: External currency exchange rate endpoint operated by the market-data vendor.
+spec:
+  type: external
+  lifecycle: external
+  owner: external/vendor-owner
+  system: external/fx-rates-provider
+  providesApis:
+    - external/fx-rates-api

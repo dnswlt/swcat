@@ -161,6 +161,8 @@ spec:
   providesApis:
     - credit-card-check
     - credit-card-process
+  consumesApis:
+    - notifications-api
 ---
 apiVersion: swcat/v1
 kind: Component
@@ -174,3 +176,5 @@ spec:
   system: digital-wallet-payments
   providesApis:
     - digital-wallet-process
+  consumesApis:
+    - notifications-api
