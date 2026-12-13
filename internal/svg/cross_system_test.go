@@ -175,3 +175,20 @@ func TestSystemExternalGraph_DependentsOfConnectedComponent(t *testing.T) {
 		t.Errorf("no arrow from comp-b to comp-a; got %v", edgeIDs(res.Metadata))
 	}
 }
+
+// On a component view, only APIs get a tooltip, with their type. Other boxes
+// would only repeat their name in it.
+func TestComponentGraph_TooltipsOnlyOnAPIs(t *testing.T) {
+	r := providerRepo(t)
+	res, err := NewRenderer(r, &mockRunner{}, DefaultConfig()).ComponentGraph(
+		context.Background(), r.Component(&catalog.Ref{Name: "comp-a"}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := res.Metadata.Nodes["component:comp-a"]; info == nil || info.Title != "" || info.Type != "" {
+		t.Errorf("component:comp-a tooltip = %+v, want none", info)
+	}
+	if info := res.Metadata.Nodes["api:api-b"]; info == nil || info.Type != "openapi" {
+		t.Errorf("api:api-b tooltip = %+v, want type openapi", info)
+	}
+}

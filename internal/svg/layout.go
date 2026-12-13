@@ -173,16 +173,21 @@ func (r *render) labels(e catalog.Entity) []dot.NodeLabel {
 	return labels
 }
 
-// nodeTooltipType returns the type a node's tooltip shows next to its title:
-// on system and component views, that of the parts of a system, which the box
-// does not show.
+// nodeTooltipType returns the type a node's tooltip shows next to its title,
+// since the box does not show it. On system views, components, APIs and
+// resources show their type. On component views, only APIs do: they have a
+// tooltip anyway (see nodeTooltipAttrs), and a tooltip on every other box
+// would only repeat its name.
 func (r *render) nodeTooltipType(e catalog.Entity) string {
-	if r.kind != DiagramSystem && r.kind != DiagramComponent {
-		return ""
-	}
 	switch e.(type) {
-	case *catalog.Component, *catalog.API, *catalog.Resource:
-		return e.GetType()
+	case *catalog.API:
+		if r.kind == DiagramSystem || r.kind == DiagramComponent {
+			return e.GetType()
+		}
+	case *catalog.Component, *catalog.Resource:
+		if r.kind == DiagramSystem {
+			return e.GetType()
+		}
 	}
 	return ""
 }

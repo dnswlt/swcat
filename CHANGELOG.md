@@ -19,10 +19,10 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   relationships that are not drawn, and lists them on hover or click; the
   entities at the other end list them in their tooltip. See
   [Metadata](https://dnswlt.github.io/swcat/user-guide/catalog/metadata/).
-- Components and resources in system and component diagrams show their type
-  in a tooltip, and so do APIs, along with their system and providers. In the
-  internal view of a system, the tooltip also names the other systems an entity
-  has outgoing or incoming relationships with.
+- Components and resources in system diagrams show their type in a tooltip.
+  So do APIs in system and component diagrams, along with their system and
+  providers. In the internal view of a system, the tooltip also names the other
+  systems an entity has outgoing or incoming relationships with.
 
 ### Changed
 
