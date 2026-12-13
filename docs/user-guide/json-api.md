@@ -27,6 +27,11 @@ particular, the JSON representation follows protobuf's
   the shorthand strings used in YAML.
 - Field names are `lowerCamelCase` (e.g. `subcomponentOf`, `providesApis`,
   `updatedAt`).
+- Every entity in a response carries its `ref`, the reference string
+  (`component:my-component`, `api:external/vendor-api`): lowercase kind, and the
+  namespace only when it is not `default`. It is the form that entity references
+  in the [query syntax](query-syntax.md) take, e.g. `rel:'component:my-component'`.
+  It is derived from `kind` and `metadata`, and ignored in requests.
 
 ## Querying entities
 
@@ -63,6 +68,7 @@ encoded according to the schema described above:
         "name": "my-component",
         "namespace": "default"
       },
+      "ref": "component:my-component",
       "componentSpec": {
         "type": "service",
         "lifecycle": "production",

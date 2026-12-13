@@ -702,6 +702,11 @@ type Entity struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Kind     string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Metadata *Metadata              `protobuf:"bytes,2,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	// Output only. The entity's reference in the form the catalog and its
+	// query language use: lowercase kind, namespace omitted when it is the
+	// default one, e.g. "component:my-service" or "api:external/vendor-api".
+	// Derived from kind and metadata; ignored on input.
+	Ref string `protobuf:"bytes,10,opt,name=ref,proto3" json:"ref,omitempty"`
 	// Types that are valid to be assigned to Spec:
 	//
 	//	*Entity_DomainSpec
@@ -760,6 +765,13 @@ func (x *Entity) GetMetadata() *Metadata {
 		return x.Metadata
 	}
 	return nil
+}
+
+func (x *Entity) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
 }
 
 func (x *Entity) GetSpec() isEntity_Spec {
@@ -3159,10 +3171,12 @@ const file_swcat_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x05major\x18\x02 \x01(\x05R\x05major\x12\x14\n" +
 	"\x05minor\x18\x03 \x01(\x05R\x05minor\x12\x14\n" +
 	"\x05patch\x18\x04 \x01(\x05R\x05patch\x12\x16\n" +
-	"\x06suffix\x18\x05 \x01(\tR\x06suffix\"\x97\x04\n" +
+	"\x06suffix\x18\x05 \x01(\tR\x06suffix\"\xa9\x04\n" +
 	"\x06Entity\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x126\n" +
-	"\bmetadata\x18\x02 \x01(\v2\x1a.swcat.catalog.v1.MetadataR\bmetadata\x12?\n" +
+	"\bmetadata\x18\x02 \x01(\v2\x1a.swcat.catalog.v1.MetadataR\bmetadata\x12\x10\n" +
+	"\x03ref\x18\n" +
+	" \x01(\tR\x03ref\x12?\n" +
 	"\vdomain_spec\x18\x03 \x01(\v2\x1c.swcat.catalog.v1.DomainSpecH\x00R\n" +
 	"domainSpec\x12?\n" +
 	"\vsystem_spec\x18\x04 \x01(\v2\x1c.swcat.catalog.v1.SystemSpecH\x00R\n" +

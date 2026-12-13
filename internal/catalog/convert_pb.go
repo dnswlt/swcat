@@ -17,21 +17,25 @@ func ToPB(e Entity) *catalog_pb.Entity {
 	if e == nil {
 		return nil
 	}
+	var pb *catalog_pb.Entity
 	switch t := e.(type) {
 	case *Component:
-		return componentToPB(t)
+		pb = componentToPB(t)
 	case *System:
-		return systemToPB(t)
+		pb = systemToPB(t)
 	case *Domain:
-		return domainToPB(t)
+		pb = domainToPB(t)
 	case *Resource:
-		return resourceToPB(t)
+		pb = resourceToPB(t)
 	case *API:
-		return apiToPB(t)
+		pb = apiToPB(t)
 	case *Group:
-		return groupToPB(t)
+		pb = groupToPB(t)
+	default:
+		return nil
 	}
-	return nil
+	pb.Ref = e.GetRef().String()
+	return pb
 }
 
 // RefToPB converts an entity reference to its protobuf form.

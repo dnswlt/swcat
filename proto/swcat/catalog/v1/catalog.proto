@@ -72,6 +72,12 @@ message Entity {
   string kind = 1;
   Metadata metadata = 2;
 
+  // Output only. The entity's reference in the form the catalog and its
+  // query language use: lowercase kind, namespace omitted when it is the
+  // default one, e.g. "component:my-service" or "api:external/vendor-api".
+  // Derived from kind and metadata; ignored on input.
+  string ref = 10;
+
   oneof spec {
     DomainSpec domain_spec = 3;
     SystemSpec system_spec = 4;

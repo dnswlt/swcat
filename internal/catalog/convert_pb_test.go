@@ -97,3 +97,19 @@ func TestToPB_DomainField(t *testing.T) {
 		})
 	}
 }
+
+func TestToPB_Ref(t *testing.T) {
+	tests := []struct {
+		entity Entity
+		want   string
+	}{
+		{&Component{Metadata: &Metadata{Name: "c", Namespace: DefaultNamespace}, Spec: &ComponentSpec{}}, "component:c"},
+		{&API{Metadata: &Metadata{Name: "a", Namespace: "external"}, Spec: &APISpec{}}, "api:external/a"},
+		{&Group{Metadata: &Metadata{Name: "g", Namespace: DefaultNamespace}, Spec: &GroupSpec{Profile: &GroupSpecProfile{}}}, "group:g"},
+	}
+	for _, tt := range tests {
+		if got := ToPB(tt.entity).GetRef(); got != tt.want {
+			t.Errorf("ToPB(%v).Ref = %q, want %q", tt.entity.GetRef(), got, tt.want)
+		}
+	}
+}
