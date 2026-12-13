@@ -11,8 +11,7 @@ a Git repository, generates interactive SVG diagrams, exposes a query language
 and JSON API, and provides linting and drift checks to surface where the catalog
 and running systems diverge.
 
-<!-- Hero image: animated tour of the domain view, a system's external and
-     internal views, and a component page (examples/flights). -->
+![swcat tour showing domain, system, and component diagrams and relationship search](https://github.com/user-attachments/assets/76a904ab-3c7f-4e27-9859-55bdcf599e1b)
 
 ## Features
 
@@ -43,8 +42,6 @@ and filter which neighbors are shown, while internal views let you hide edge
 labels or individual entities interactively or via annotations. Clicking a node
 navigates to that entity, and hovering or clicking an edge lists all
 relationships it represents.
-
-<!-- Animation: navigating from a domain to a system to a component. -->
 
 ### Query language and JSON API
 
