@@ -152,8 +152,12 @@ func (r *renderer) edge(e *Edge) {
 		num(r.st.EdgeHitWidth), outline)
 	fmt.Fprintf(r.b, `<path fill="none" stroke="%s" d="%s"/>`+"\n",
 		r.st.EdgeColor, outline)
+	fill := r.st.EdgeColor
+	if e.Hollow {
+		fill = r.st.Background
+	}
 	fmt.Fprintf(r.b, `<polygon fill="%s" stroke="%s" points="%s"/>`+"\n",
-		r.st.EdgeColor, r.st.EdgeColor, r.arrow(tipX, e.y2, e.dir))
+		fill, r.st.EdgeColor, r.arrow(tipX, e.y2, e.dir))
 
 	// The label sits above the horizontal run the layout reserved space for,
 	// with its last line closest to the line.

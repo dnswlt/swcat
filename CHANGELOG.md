@@ -28,6 +28,16 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 - The internal view of a system no longer draws the system as a frame around
   its parts.
+- A component that provides an API of another system now connects the two
+  systems in the external views of systems and domains, with a hollow arrow
+  pointing at the API, as in the other diagrams. The internal view of a system
+  names that system in the tooltips at both ends.
+
+### Fixed
+
+- The external view of a system dropped the arrows from other systems'
+  components that depend on one of its components, if that component already
+  had another arrow to or from another system.
 
 ## [0.19.0] - 2026-12-12
 

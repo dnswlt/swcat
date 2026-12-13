@@ -43,7 +43,8 @@ type systemNeighbor struct {
 // with. Relationships are recorded on parts, so this walks the system's
 // components, APIs and resources and lifts what it finds to the level of
 // systems. The result is sorted, so that a diagram comes out the same on every
-// render.
+// render. Two systems are also neighbors if a component of one provides an API
+// of the other.
 //
 // The directions are kept apart: a single arrow for a pair that depends both
 // ways would point one way while standing for relationships in the other.
@@ -53,7 +54,7 @@ func (r *render) systemNeighbors(s *catalog.System) []systemNeighbor {
 		dir    DependencyDir
 	}
 	out := map[key]*systemNeighbor{}
-	add := func(part catalog.Entity, ref *catalog.LabelRef, dir DependencyDir) {
+	add := func(part catalog.Entity, ref *catalog.LabelRef, dir DependencyDir, kind relKind) {
 		sp, ok := r.repo.Entity(ref.Ref).(catalog.SystemPart)
 		if !ok {
 			return
@@ -62,7 +63,7 @@ func (r *render) systemNeighbors(s *catalog.System) []systemNeighbor {
 		if other == nil || other.GetRef().Equal(s.GetRef()) {
 			return
 		}
-		rel := newRelationship(part, sp, ref, dir)
+		rel := newRelationship(part, sp, ref, dir, kind)
 		k := key{other, dir}
 		if n, seen := out[k]; seen {
 			n.rels = append(n.rels, rel)
@@ -73,28 +74,34 @@ func (r *render) systemNeighbors(s *catalog.System) []systemNeighbor {
 	for _, cRef := range s.GetComponents() {
 		c := r.repo.Component(cRef)
 		for _, ref := range c.Spec.DependsOn {
-			add(c, ref, DirOutgoing)
+			add(c, ref, DirOutgoing, relUses)
 		}
 		for _, ref := range c.Spec.ConsumesAPIs {
-			add(c, ref, DirOutgoing)
+			add(c, ref, DirOutgoing, relUses)
+		}
+		for _, ref := range c.Spec.ProvidesAPIs {
+			add(c, ref, DirOutgoing, relProvides)
 		}
 		for _, ref := range c.GetDependents() {
-			add(c, ref, DirIncoming)
+			add(c, ref, DirIncoming, relUses)
 		}
 	}
 	for _, aRef := range s.GetAPIs() {
 		a := r.repo.API(aRef)
 		for _, ref := range a.GetConsumers() {
-			add(a, ref, DirIncoming)
+			add(a, ref, DirIncoming, relUses)
+		}
+		for _, ref := range a.GetProviders() {
+			add(a, ref, DirIncoming, relProvides)
 		}
 	}
 	for _, rRef := range s.GetResources() {
 		res := r.repo.Resource(rRef)
 		for _, ref := range res.Spec.DependsOn {
-			add(res, ref, DirOutgoing)
+			add(res, ref, DirOutgoing, relUses)
 		}
 		for _, ref := range res.GetDependents() {
-			add(res, ref, DirIncoming)
+			add(res, ref, DirIncoming, relUses)
 		}
 	}
 

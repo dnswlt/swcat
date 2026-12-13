@@ -97,6 +97,9 @@ type Edge struct {
 	Label string
 	// Class is an additional CSS class set on the edge group (e.g. "system-link-edge").
 	Class string
+	// Hollow draws an unfilled arrowhead. It is used for arrows from a
+	// component to an API it provides, as in the graphviz views.
+	Hollow bool
 
 	route
 	labelBox

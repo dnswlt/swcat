@@ -164,10 +164,11 @@ func (b *diagramBuilder) edge(src, dst catalog.Entity, dep *extSysPartDep, class
 
 	id := fmt.Sprintf("svg-edge-%d", len(b.meta.Edges))
 	e := &sysview.Edge{
-		ID:    id,
-		From:  src.GetRef().String(),
-		To:    dst.GetRef().String(),
-		Class: class,
+		ID:     id,
+		From:   src.GetRef().String(),
+		To:     dst.GetRef().String(),
+		Class:  class,
+		Hollow: dep.onlyProvides(),
 	}
 	// The title makes every arrow hoverable, whether or not it says more.
 	info := &dot.EdgeInfo{
@@ -193,39 +194,61 @@ func (b *diagramBuilder) edge(src, dst catalog.Entity, dep *extSysPartDep, class
 	b.d.Edges = append(b.d.Edges, e)
 }
 
-// usedSectionTitles orders the sections of usedSections, and names them.
-var usedSectionTitles = []struct {
-	kind  catalog.Kind
-	title string
-}{
-	{catalog.KindAPI, "APIs"},
-	{catalog.KindComponent, "Components"},
-	{catalog.KindResource, "Resources"},
+// onlyProvides reports whether all relationships of the arrow are providers of
+// APIs. Such an arrow gets a hollow head, as in the graphviz views. If any
+// relationship is of another kind, the arrow gets a normal head.
+func (d *extSysPartDep) onlyProvides() bool {
+	for _, rel := range d.rels {
+		if rel.kind != relProvides {
+			return false
+		}
+	}
+	return len(d.rels) > 0
 }
 
-// usedSections lists the entities that rels depend on — the APIs consumed, the
-// components and resources depended on — once each, by kind and then by name.
-// Which parts depend on them is left out: that is the detail the arrow stands
-// in for, and the next detail level draws it. So are the drawn ends of the
-// arrow, which the diagram already shows.
+// usedSection is one section of an arrow's tooltip. It lists the entities of
+// one kind (e.g. APIs) that the arrow's relationships of one kind lead to.
+type usedSection struct {
+	rel   relKind
+	kind  catalog.Kind
+	title string
+}
+
+// usedSectionTitles lists the sections of an arrow's tooltip, in order.
+var usedSectionTitles = []usedSection{
+	{relUses, catalog.KindAPI, "APIs"},
+	{relUses, catalog.KindComponent, "Components"},
+	{relUses, catalog.KindResource, "Resources"},
+	{relProvides, catalog.KindAPI, "Provides"},
+}
+
+// usedSections builds the tooltip sections of an arrow. They list the entities
+// that rels lead to: the APIs consumed, the components and resources depended
+// on, and the APIs provided. Each entity appears once, sorted by name.
+// Entities in drawn are left out, since the diagram already shows them.
 func usedSections(rels []relationship, drawn ...catalog.Entity) []dot.TooltipSection {
-	byKind := map[catalog.Kind][]dot.TooltipItem{}
-	seen := map[string]bool{}
+	bySection := map[usedSection][]dot.TooltipItem{}
+	seen := map[usedSection]map[string]bool{}
+	drawnRefs := map[string]bool{}
 	for _, e := range drawn {
-		seen[e.GetRef().String()] = true
+		drawnRefs[e.GetRef().String()] = true
 	}
 	for _, rel := range rels {
 		e := rel.to
 		ref := e.GetRef().String()
-		if seen[ref] {
+		key := usedSection{rel: rel.kind, kind: e.GetKind()}
+		if drawnRefs[ref] || seen[key][ref] {
 			continue
 		}
-		seen[ref] = true
-		byKind[e.GetKind()] = append(byKind[e.GetKind()], dot.TooltipItem{Ref: ref, Label: e.GetQName()})
+		if seen[key] == nil {
+			seen[key] = map[string]bool{}
+		}
+		seen[key][ref] = true
+		bySection[key] = append(bySection[key], dot.TooltipItem{Ref: ref, Label: e.GetQName()})
 	}
 	var sections []dot.TooltipSection
 	for _, st := range usedSectionTitles {
-		items := byKind[st.kind]
+		items := bySection[usedSection{rel: st.rel, kind: st.kind}]
 		if len(items) == 0 {
 			continue
 		}

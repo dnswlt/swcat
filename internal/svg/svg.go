@@ -176,18 +176,30 @@ func orient(focal, other catalog.Entity, dir DependencyDir) (from, to catalog.En
 	return focal, other
 }
 
+// relKind is the kind of a relationship.
+type relKind int
+
+const (
+	// from consumes the API to, or depends on the component or resource to.
+	relUses relKind = iota
+	// from is a component that provides the API to.
+	relProvides
+)
+
 // relationship is one relationship from the catalog, between the entities that
-// actually declare it — which are not always the ones drawn. from depends on
-// to: it consumes the API, or depends on the component or resource.
+// declare it. These are not always the entities that are drawn. The arrow
+// always points from from to to. For a provider, that means the arrow points
+// at the API, like the arrows of its consumers.
 type relationship struct {
 	from catalog.Entity
 	to   catalog.Entity
 	ref  *catalog.LabelRef
+	kind relKind
 }
 
-func newRelationship(focal, other catalog.Entity, ref *catalog.LabelRef, dir DependencyDir) relationship {
+func newRelationship(focal, other catalog.Entity, ref *catalog.LabelRef, dir DependencyDir, kind relKind) relationship {
 	from, to := orient(focal, other, dir)
-	return relationship{from: from, to: to, ref: ref}
+	return relationship{from: from, to: to, ref: ref, kind: kind}
 }
 
 // extSysPartDep is one arrow between the focal entity and a neighboring one.
@@ -275,7 +287,7 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 	// Adds the src->dst dependency to the group of dst's system.
 	// Ignores intra-system dependencies and unselected systems.
 	// Returns true if the dependency was added.
-	addExtDep := func(src, dst catalog.SystemPart, ref *catalog.LabelRef, dir DependencyDir) bool {
+	addExtDep := func(src, dst catalog.SystemPart, ref *catalog.LabelRef, dir DependencyDir, kind relKind) bool {
 		if dst.GetSystem().Equal(src.GetSystem()) {
 			return false
 		}
@@ -288,7 +300,7 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		dep := &extSysPartDep{
 			source: endpoint(src), target: endpoint(dst), direction: dir,
 		}
-		rel := newRelationship(src, dst, ref, dir)
+		rel := newRelationship(src, dst, ref, dir, kind)
 		if existing, ok := arrows[dep.key()]; ok {
 			existing.rels = append(existing.rels, rel)
 			return true
@@ -313,7 +325,14 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		// Add links to external systems of which the component consumes APIs.
 		for _, ref := range comp.Spec.ConsumesAPIs {
 			ap := r.repo.API(ref.Ref)
-			if addExtDep(comp, ap, ref, DirOutgoing) {
+			if addExtDep(comp, ap, ref, DirOutgoing, relUses) {
+				hasEdges = true
+			}
+		}
+		// Add links to APIs of other systems that the component provides.
+		for _, ref := range comp.Spec.ProvidesAPIs {
+			ap := r.repo.API(ref.Ref)
+			if addExtDep(comp, ap, ref, DirOutgoing, relProvides) {
 				hasEdges = true
 			}
 		}
@@ -321,7 +340,7 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		for _, ref := range comp.Spec.DependsOn {
 			entity := r.repo.Entity(ref.Ref)
 			if sp, ok := entity.(catalog.SystemPart); ok {
-				if addExtDep(comp, sp, ref, DirOutgoing) {
+				if addExtDep(comp, sp, ref, DirOutgoing, relUses) {
 					hasEdges = true
 				}
 			}
@@ -330,7 +349,9 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		for _, ref := range comp.GetDependents() {
 			entity := r.repo.Entity(ref.Ref)
 			if sp, ok := entity.(catalog.SystemPart); ok {
-				hasEdges = hasEdges || addExtDep(comp, sp, ref, DirIncoming)
+				if addExtDep(comp, sp, ref, DirIncoming, relUses) {
+					hasEdges = true
+				}
 			}
 		}
 		// A part the detail level leaves out gets no box; its relationships were
@@ -347,7 +368,14 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		// Add links for consumers of any API of this system.
 		for _, c := range ap.GetConsumers() {
 			consumer := r.repo.Component(c.Ref)
-			if addExtDep(ap, consumer, c, DirIncoming) {
+			if addExtDep(ap, consumer, c, DirIncoming, relUses) {
+				hasEdges = true
+			}
+		}
+		// Add links for providers of this API in other systems.
+		for _, p := range ap.GetProviders() {
+			provider := r.repo.Component(p.Ref)
+			if addExtDep(ap, provider, p, DirIncoming, relProvides) {
 				hasEdges = true
 			}
 		}
@@ -365,7 +393,7 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		for _, d := range resource.Spec.DependsOn {
 			entity := r.repo.Entity(d.Ref)
 			if sp, ok := entity.(catalog.SystemPart); ok {
-				if addExtDep(resource, sp, d, DirOutgoing) {
+				if addExtDep(resource, sp, d, DirOutgoing, relUses) {
 					hasEdges = true
 				}
 			}
@@ -374,7 +402,7 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		for _, d := range resource.GetDependents() {
 			entity := r.repo.Entity(d.Ref)
 			if sp, ok := entity.(catalog.SystemPart); ok {
-				if addExtDep(resource, sp, d, DirIncoming) {
+				if addExtDep(resource, sp, d, DirIncoming, relUses) {
 					hasEdges = true
 				}
 			}
