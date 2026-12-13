@@ -589,9 +589,9 @@ type detailOption struct {
 	Active bool
 }
 
-// expandOption is one step of the control that picks which APIs of a component
-// are expanded, i.e. shown with their consumers or providers.
-type expandOption struct {
+// linkOption is one choice of a view control whose choices are links, such as
+// the APIs a component page expands or whether edges have labels.
+type linkOption struct {
 	Name   string
 	Href   string
 	Active bool
@@ -605,7 +605,7 @@ type expandOption struct {
 // An option is active if exactly its APIs are expanded, which can make two of
 // them active at once: "Consumed" and "All" for a component that provides no
 // API, or that consumes every API it provides.
-func expandOptions(baseURL string, provided, consumed, expanded []*catalog.Ref) []expandOption {
+func expandOptions(baseURL string, provided, consumed, expanded []*catalog.Ref) []linkOption {
 	if len(provided) == 0 && len(consumed) == 0 {
 		return nil
 	}
@@ -626,17 +626,17 @@ func expandOptions(baseURL string, provided, consumed, expanded []*catalog.Ref) 
 			current[ref] = true
 		}
 	}
-	option := func(name string, apis map[string]bool) expandOption {
+	option := func(name string, apis map[string]bool) linkOption {
 		refs := slices.Sorted(maps.Keys(apis))
 		vals := url.Values{"e": refs}
 		href := baseURL
 		if len(refs) > 0 {
 			href += "?" + vals.Encode()
 		}
-		return expandOption{Name: name, Href: href, Active: maps.Equal(apis, current)}
+		return linkOption{Name: name, Href: href, Active: maps.Equal(apis, current)}
 	}
 
-	opts := []expandOption{option("None", nil)}
+	opts := []linkOption{option("None", nil)}
 	if len(provided) > 0 {
 		opts = append(opts, option("Provided", set(provided)))
 	}
@@ -757,6 +757,7 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 	// Parse view options from query params:
 	// - s= (select): narrow the view to these systems, shown with their parts
 	// - detail= (systems|apis|all): how far into a system the view goes
+	// - labels= (on|off): whether the internal view labels its edges
 	q := r.URL.Query()
 	var selectedSystems []*catalog.Ref
 	for _, v := range q["s"] {
@@ -769,8 +770,14 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 	viewOpts := svg.NewSystemViewOptions(selectedSystems, detail)
 
 	internalView := r.URL.Query().Get("view") == "internal"
-	cacheKey := fmt.Sprintf("%s?s=%s&i=%t&d=%s", system.GetRef(),
-		refsKey(viewOpts.SelectedSystems), internalView, viewOpts.Detail)
+	internalOpts := &svg.SystemInternalViewOptions{HideEdgeLabels: q.Get("labels") == "off"}
+	// Each view is keyed by the params it uses, so that one the other view
+	// ignores cannot cache the same diagram twice.
+	cacheKey := fmt.Sprintf("%s?s=%s&d=%s", system.GetRef(),
+		refsKey(viewOpts.SelectedSystems), viewOpts.Detail)
+	if internalView {
+		cacheKey = fmt.Sprintf("%s?i=true&l=%t", system.GetRef(), internalOpts.HideEdgeLabels)
+	}
 
 	svgResult, ok := data.lookupSVG(cacheKey)
 	if !ok {
@@ -779,7 +786,7 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 		defer cancel()
 		renderer := s.svgRenderer(data)
 		if internalView {
-			svgResult, err = renderer.SystemInternalGraph(ctx, system)
+			svgResult, err = renderer.SystemInternalGraph(ctx, system, internalOpts)
 		} else {
 			svgResult, err = renderer.SystemExternalGraph(ctx, system, viewOpts)
 		}
@@ -816,6 +823,13 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 			{Value: "systems", Name: "Systems", Active: detail == svg.DetailSystems},
 			{Value: "apis", Name: "APIs", Active: detail == svg.DetailAPIs},
 			{Value: "all", Name: "All", Active: detail == svg.DetailAll},
+		}
+	} else {
+		// Always explicit, as for detail=: a shared link keeps showing what its
+		// author saw, whatever the default becomes.
+		params["LabelOptions"] = []linkOption{
+			{Name: "On", Href: setQueryParam(r, "labels", "on").RequestURI(), Active: !internalOpts.HideEdgeLabels},
+			{Name: "Off", Href: setQueryParam(r, "labels", "off").RequestURI(), Active: internalOpts.HideEdgeLabels},
 		}
 	}
 	params["SVGTabs"] = []svgTab{
@@ -1181,8 +1195,13 @@ func (s *Server) serveDomain(w http.ResponseWriter, r *http.Request, domainID st
 	viewOpts := svg.NewDomainViewOptions(selectedDomains, detail)
 
 	internalView := q.Get("view") == "internal"
-	cacheKey := fmt.Sprintf("%s?s=%s&i=%t&d=%s", domain.GetRef(),
-		refsKey(viewOpts.SelectedDomains), internalView, viewOpts.Detail)
+	// The internal view uses none of the external view's params, and is keyed
+	// without them, so that they cannot cache the same diagram twice.
+	cacheKey := fmt.Sprintf("%s?s=%s&d=%s", domain.GetRef(),
+		refsKey(viewOpts.SelectedDomains), viewOpts.Detail)
+	if internalView {
+		cacheKey = domain.GetRef().String() + "?i=true"
+	}
 
 	svgResult, ok := data.lookupSVG(cacheKey)
 	if !ok {

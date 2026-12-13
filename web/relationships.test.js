@@ -44,3 +44,21 @@ test('changing the level keeps the selection and is always explicit', () => {
     assert.deepEqual(relationshipParams(params, elt, {}),
         { s: ['domain:iam'], detail: ['systems'] });
 });
+
+test('params of other controls are kept', () => {
+    const params = new URLSearchParams('?s=domain:iam&labels=off');
+    const elt = { dataset: { chipAction: 'detail', detail: 'systems' } };
+    assert.deepEqual(relationshipParams(params, elt, {}),
+        { s: ['domain:iam'], labels: ['off'], detail: ['systems'] });
+    assert.deepEqual(relationshipParams(params, ...chip('domain:shop')),
+        { s: ['domain:shop'], labels: ['off'] });
+});
+
+test('keys that clash with Object.prototype are dropped', () => {
+    const params = new URLSearchParams('?hasOwnProperty=1&__proto__=x&labels=off');
+    const elt = { dataset: { chipAction: 'detail', detail: 'all' } };
+    const result = relationshipParams(params, elt, {});
+    assert.deepEqual(result, { labels: ['off'], detail: ['all'] });
+    assert.equal(Object.getPrototypeOf(result), Object.prototype);
+    assert.equal(typeof result.hasOwnProperty, 'function');
+});

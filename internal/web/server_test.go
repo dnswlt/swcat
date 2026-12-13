@@ -246,6 +246,45 @@ func TestComponentDetail_TriggersDotAndCaches(t *testing.T) {
 	}
 }
 
+// A param one view ignores must not make it render and cache the same diagram
+// again: the internal view ignores s= and detail=, the external one labels=.
+func TestSystemDetail_CacheKeyHasOnlyParamsTheViewUses(t *testing.T) {
+	s := newTestServer(t, store.NewDiskStore("../../testdata/test1"))
+	h := s.Handler()
+	get := func(query string) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/ui/systems/test-system"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s: status = %d", query, rr.Code)
+		}
+	}
+	fr := s.dotRunner.(*fakeRunner)
+
+	// The internal view goes through dot, so a cache hit shows as no new call.
+	get("?view=internal")
+	get("?view=internal&detail=all&s=system:other")
+	if n := fr.calls.Load(); n != 1 {
+		t.Errorf("internal view: dot calls = %d, want 1", n)
+	}
+	get("?view=internal&labels=off")
+	if n := fr.calls.Load(); n != 2 {
+		t.Errorf("internal view without labels: dot calls = %d, want 2", n)
+	}
+
+	// The external view is laid out in process, so count cache entries.
+	sd, err := s.loadStoreData("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := sd.svgCache.Len()
+	get("?detail=apis")
+	get("?detail=apis&labels=off")
+	if n := sd.svgCache.Len() - before; n != 1 {
+		t.Errorf("external view: %d new cache entries, want 1", n)
+	}
+}
+
 func TestDetailPages_RenderSVGAndName(t *testing.T) {
 	st := store.NewDiskStore("../../testdata/test1")
 

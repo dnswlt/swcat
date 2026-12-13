@@ -387,7 +387,16 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 	return m
 }
 
-func (r *render) generateSystemInternalDotSource(system *catalog.System) *dot.DotSource {
+// SystemInternalViewOptions configures the internal view of a system.
+type SystemInternalViewOptions struct {
+	// HideEdgeLabels leaves the labels off the edges. Dot makes room for every
+	// label, so a system with many labelled relationships gets far bigger than
+	// its boxes need. The edge tooltips still show what the labels would say.
+	HideEdgeLabels bool
+}
+
+func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *SystemInternalViewOptions) *dot.DotSource {
+	hideLabels := opts != nil && opts.HideEdgeLabels
 	dw := dot.New(dot.WriterConfig{
 		EdgeMinLen: r.config.CompactEdgeMinLen,
 	})
@@ -422,7 +431,11 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System) *dot.Do
 		if !src.GetSystem().Equal(dst.GetSystem()) {
 			return
 		}
-		dw.AddEdge(r.entityEdgeLabel(src, dst, ref, style))
+		edge := r.entityEdgeLabel(src, dst, ref, style)
+		if hideLabels {
+			edge.Layout.Label = ""
+		}
+		dw.AddEdge(edge)
 	}
 
 	// Components
@@ -482,9 +495,10 @@ func (r *Renderer) SystemExternalGraph(_ context.Context, system *catalog.System
 
 // SystemInternalGraph generates an SVG for an "internal" view of the given system.
 // Only entities that are part of the system and their relationships are shown.
-func (r *Renderer) SystemInternalGraph(ctx context.Context, system *catalog.System) (*Result, error) {
+// opts may be nil, which shows the edge labels.
+func (r *Renderer) SystemInternalGraph(ctx context.Context, system *catalog.System, opts *SystemInternalViewOptions) (*Result, error) {
 	rd := &render{Renderer: r, kind: DiagramSystem, focalEntity: system}
-	return runDot(ctx, r.runner, rd.generateSystemInternalDotSource(system))
+	return runDot(ctx, r.runner, rd.generateSystemInternalDotSource(system, opts))
 }
 
 // ComponentViewOptions configures which APIs to expand in a component detail view.

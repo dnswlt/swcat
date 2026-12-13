@@ -4,7 +4,7 @@
      step, and hx-sync lets a new request abort the one in flight, so that the
      last click wins and a stale response can neither show nor push its URL. -->
 <div id="svg-wrapper" class="space-y-4" hx-push-url="true" hx-sync="closest #svg-wrapper:replace">
-    {{ if or .SVGTabs .DetailOptions .ExpandOptions }}
+    {{ if or .SVGTabs .DetailOptions .ExpandOptions .LabelOptions }}
     <!-- Tabs to select the internal or external view, plus the view options
          that apply to the whole diagram, right-aligned in the same row. -->
     <div id="svg-tabs" class="flex items-center gap-4{{ if .SVGTabs }} border-b{{ end }}">
@@ -55,23 +55,13 @@
         <!-- Which APIs of a component are shown with their consumers or
              providers. Each option replaces the set; shift-clicking an API in
              the diagram adds or removes just that one. -->
-        <div class="ml-auto mb-1 flex items-center gap-2 text-sm text-gray-500">
-            Expand APIs
-            <div class="inline-flex rounded-full bg-gray-100 p-0.5" role="group">
-                {{ range $.ExpandOptions }}
-                <a role="button"
-                   href="{{ .Href }}"
-                   aria-pressed="{{ if .Active }}true{{ else }}false{{ end }}"
-                   hx-get="{{ .Href }}"
-                   hx-target="#svg-wrapper"
-                   hx-swap="outerHTML"
-                   hx-push-url="true"
-                   class="px-2.5 py-0.5 rounded-full cursor-pointer transition-colors {{ if .Active }}bg-white text-gray-900 shadow-sm{{ else }}hover:text-gray-700{{ end }}">
-                    {{ .Name }}
-                </a>
-                {{ end }}
-            </div>
-        </div>
+        {{ template "link_options" (dict "Name" "Expand APIs" "Options" .ExpandOptions) }}
+        {{ end }}
+
+        {{ if .LabelOptions }}
+        <!-- Whether the internal view labels its edges. Labels can make a
+             diagram much bigger; edge tooltips show them either way. -->
+        {{ template "link_options" (dict "Name" "Labels" "Options" .LabelOptions) }}
         {{ end }}
     </div>
     {{ end }}
@@ -113,5 +103,27 @@
     <script type="application/json" id="relationships-svg-meta">
         {{ .SVGMetadataJSON }}
     </script>
+</div>
+{{ end }}
+
+{{ define "link_options" }}
+<!-- A view control whose choices are links built by the server: .Name, and
+     .Options with Name, Href and Active each. -->
+<div class="ml-auto mb-1 flex items-center gap-2 text-sm text-gray-500">
+    {{ .Name }}
+    <div class="inline-flex rounded-full bg-gray-100 p-0.5" role="group">
+        {{ range .Options }}
+        <a role="button"
+           href="{{ .Href }}"
+           aria-pressed="{{ if .Active }}true{{ else }}false{{ end }}"
+           hx-get="{{ .Href }}"
+           hx-target="#svg-wrapper"
+           hx-swap="outerHTML"
+           hx-push-url="true"
+           class="px-2.5 py-0.5 rounded-full cursor-pointer transition-colors {{ if .Active }}bg-white text-gray-900 shadow-sm{{ else }}hover:text-gray-700{{ end }}">
+            {{ .Name }}
+        </a>
+        {{ end }}
+    </div>
 </div>
 {{ end }}

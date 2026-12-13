@@ -172,7 +172,7 @@ func TestSystemInternalGraph_Topology(t *testing.T) {
 	sysA := r.System(&catalog.Ref{Name: "sys-a"})
 
 	// Generate internal graph for System A
-	_, err := renderer.SystemInternalGraph(context.Background(), sysA)
+	_, err := renderer.SystemInternalGraph(context.Background(), sysA, nil)
 	if err != nil {
 		t.Fatalf("SystemInternalGraph failed: %v", err)
 	}
@@ -192,6 +192,67 @@ func TestSystemInternalGraph_Topology(t *testing.T) {
 	}
 	if strings.Contains(dot, "api-b") {
 		t.Errorf("Internal graph should not mention api-b")
+	}
+}
+
+// Hiding edge labels removes them from the diagram, but not from the tooltip,
+// which is where they can still be read.
+func TestSystemInternalGraph_HideEdgeLabels(t *testing.T) {
+	r := repo.NewRepository()
+	owner := &catalog.Ref{Name: "owner"}
+	dom := &catalog.Domain{Metadata: &catalog.Metadata{Name: "dom"}, Spec: &catalog.DomainSpec{Owner: owner}}
+	sys := &catalog.System{Metadata: &catalog.Metadata{Name: "sys"}, Spec: &catalog.SystemSpec{Owner: owner, Domain: dom.GetRef()}}
+	api := &catalog.API{Metadata: &catalog.Metadata{Name: "api"}, Spec: &catalog.APISpec{
+		Type: "openapi", Lifecycle: "prod", Owner: owner, System: sys.GetRef(),
+	}}
+	comp := &catalog.Component{Metadata: &catalog.Metadata{Name: "comp"}, Spec: &catalog.ComponentSpec{
+		Type: "service", Lifecycle: "prod", Owner: owner, System: sys.GetRef(),
+		ConsumesAPIs: []*catalog.LabelRef{{
+			Ref:   api.GetRef(),
+			Label: "orders",
+			Attrs: map[string]string{"via": "kafka"},
+		}},
+	}}
+	group := &catalog.Group{Metadata: &catalog.Metadata{Name: "owner"}, Spec: &catalog.GroupSpec{Type: "team"}}
+	for _, e := range []catalog.Entity{group, dom, sys, api, comp} {
+		if err := r.AddEntity(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	runner := &mockRunner{}
+	renderer := NewRenderer(r, runner, DefaultConfig())
+
+	if _, err := renderer.SystemInternalGraph(context.Background(), sys, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(runner.lastDotSource, "orders") {
+		t.Errorf("labels shown: DOT source lacks the label:\n%s", runner.lastDotSource)
+	}
+
+	res, err := renderer.SystemInternalGraph(context.Background(), sys, &SystemInternalViewOptions{HideEdgeLabels: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(runner.lastDotSource) {
+		if strings.Contains(line, "->") && strings.Contains(line, "label=") {
+			t.Errorf("labels hidden: edge still has a label: %s", line)
+		}
+	}
+	if len(res.Metadata.Edges) != 1 {
+		t.Fatalf("got %d edges, want 1", len(res.Metadata.Edges))
+	}
+	var tooltip []string
+	for _, e := range res.Metadata.Edges {
+		for _, a := range e.TooltipAttrs {
+			tooltip = append(tooltip, a.Key+"="+a.Value)
+		}
+	}
+	if want := []string{"label=orders", "via=kafka"}; !slices.Equal(tooltip, want) {
+		t.Errorf("tooltip = %v, want %v", tooltip, want)
 	}
 }
 

@@ -137,7 +137,7 @@ func TestSystemInternalGraph_WithDot(t *testing.T) {
 
 	cfg := DefaultConfig()
 	renderer := NewRenderer(repo, dot.NewRunner("dot"), cfg)
-	res, err := renderer.SystemInternalGraph(ctx, system)
+	res, err := renderer.SystemInternalGraph(ctx, system, nil)
 	if err != nil {
 		t.Fatalf("GenerateSystemSVG failed: %v", err)
 	}

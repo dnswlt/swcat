@@ -18,21 +18,30 @@ export function nextSelection(selected, ref, extend) {
     return isSelected && selected.length === 1 ? [] : [ref];
 }
 
-/** Builds the params for a click on a chip or on the detail control. */
+/**
+ * Builds the params for a click on a chip or on the detail control. Params that
+ * belong to other controls, such as the internal view's labels=, are kept, so
+ * that switching views later finds them as they were left.
+ */
 export function relationshipParams(params, elt, event) {
+    const result = {};
+    for (const key of new Set(params.keys())) {
+        // Names Object.prototype already uses (hasOwnProperty, __proto__, ...)
+        // would shadow methods htmx calls on the params, or replace the prototype.
+        if (key in Object.prototype) continue;
+        result[key] = params.getAll(key);
+    }
     const action = elt.dataset.chipAction;
     if (action === 'select') {
         const extend = event?.detail?.triggeringEvent?.metaKey ||
             event?.detail?.triggeringEvent?.ctrlKey;
-        const selection = nextSelection(params.getAll('s'), elt.dataset.entityRef, extend);
-        return { s: selection, detail: params.getAll('detail') };
-    }
-    if (action === 'detail') {
+        result.s = nextSelection(params.getAll('s'), elt.dataset.entityRef, extend);
+    } else if (action === 'detail') {
         // Always explicit: the default level differs per view and may change,
         // and a shared link should keep showing what its author saw.
-        return { s: params.getAll('s'), detail: [elt.dataset.detail] };
+        result.detail = [elt.dataset.detail];
     }
-    return { s: params.getAll('s'), detail: params.getAll('detail') };
+    return result;
 }
 
 onConfigRequest(
