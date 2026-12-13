@@ -767,6 +767,138 @@ func (s *Server) withDotTimeout(ctx context.Context) (context.Context, context.C
 	return context.WithTimeout(ctx, s.opts.DotTimeout)
 }
 
+// diagramView is one of the views a page can show of an entity's
+// relationships: what it is cached under, how it is rendered, and the controls
+// the page shows for it. Each view is built from only the params it uses, and
+// keyed by them, so that a param the view ignores cannot cache the same
+// diagram twice.
+type diagramView struct {
+	internal bool // the internal view, rather than the external one
+	cacheKey string
+	render   func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error)
+	params   map[string]any // the view's controls, for relationships_svg.html
+}
+
+// addDiagramView renders view, or takes it from the cache, and adds it to
+// params, together with its controls and the tabs that switch between the
+// views. It reports false if it failed and has written the error response.
+func (s *Server) addDiagramView(w http.ResponseWriter, r *http.Request, data *storeData, view diagramView, params map[string]any) bool {
+	svgResult, ok := data.lookupSVG(view.cacheKey)
+	if !ok {
+		ctx, cancel := s.withDotTimeout(r.Context())
+		defer cancel()
+		var err error
+		svgResult, err = view.render(ctx, s.svgRenderer(data))
+		if err != nil {
+			http.Error(w, "Failed to render SVG", http.StatusInternalServerError)
+			log.Printf("Failed to render SVG: %v", err)
+			return false
+		}
+		data.storeSVG(view.cacheKey, svgResult)
+	}
+	maps.Copy(params, view.params)
+	params["SVGTabs"] = []svgTab{
+		{Active: !view.internal, Name: "External", Href: setQueryParam(r, "view", "external").RequestURI()},
+		{Active: view.internal, Name: "Internal", Href: setQueryParam(r, "view", "internal").RequestURI()},
+	}
+	params["SVG"] = template.HTML(svgResult.SVG)
+	metaJSON, err := s.svgMetadataJSON(r, svgResult.Metadata)
+	if err != nil {
+		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
+		log.Printf("Failed to create metadata JSON: %v", err)
+		return false
+	}
+	params["SVGMetadataJSON"] = metaJSON
+	return true
+}
+
+// parseSelection returns the s= values of r that are refs of kind.
+func parseSelection(r *http.Request, kind catalog.Kind) []*catalog.Ref {
+	var refs []*catalog.Ref
+	for _, v := range r.URL.Query()["s"] {
+		if ref, err := catalog.ParseRefAs(kind, v); err == nil {
+			refs = append(refs, ref)
+		}
+	}
+	return refs
+}
+
+// externalChips returns a chip per neighbor of an external view. Selecting
+// nothing selects everything.
+func externalChips[E catalog.Entity](neighbors []E, selection []*catalog.Ref) []externalChip {
+	selectedIDs := map[string]bool{}
+	for _, ref := range selection {
+		selectedIDs[ref.String()] = true
+	}
+	narrowed := len(selectedIDs) > 0
+	var chips []externalChip
+	for _, n := range neighbors {
+		selected := selectedIDs[n.GetRef().String()]
+		chips = append(chips, externalChip{
+			Name:     n.GetQName(),
+			Ref:      n.GetRef().String(),
+			Selected: !narrowed || selected,
+			Sole:     selected && len(selectedIDs) == 1,
+		})
+	}
+	return chips
+}
+
+// systemExternalView is the systems around system and how they relate to it.
+// Its params:
+// - s= (select): narrow the view to these systems, shown with their parts
+// - detail= (systems|apis|all): how far into a system the view goes
+func systemExternalView(r *http.Request, rp *repo.Repository, system *catalog.System) diagramView {
+	detail := svg.ParseDetailLevel(r.URL.Query().Get("detail"), svg.DetailAPIs)
+	opts := svg.NewSystemViewOptions(parseSelection(r, catalog.KindSystem), detail)
+	return diagramView{
+		cacheKey: fmt.Sprintf("%s?s=%s&d=%s", system.GetRef(), refsKey(opts.SelectedSystems), opts.Detail),
+		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
+			return rd.SystemExternalGraph(ctx, system, opts)
+		},
+		params: map[string]any{
+			"ExternalChips": externalChips(rp.SurroundingSystems(system), opts.SelectedSystems),
+			"DetailOptions": []detailOption{
+				{Value: "systems", Name: "Systems", Active: detail == svg.DetailSystems},
+				{Value: "apis", Name: "APIs", Active: detail == svg.DetailAPIs},
+				{Value: "all", Name: "All", Active: detail == svg.DetailAll},
+			},
+		},
+	}
+}
+
+// systemInternalView is the parts of system and how they relate. Its params:
+// - labels= (on|off): whether edges are labelled
+// - hide= (select): parts of the system to leave out
+func systemInternalView(r *http.Request, rp *repo.Repository, system *catalog.System) diagramView {
+	q := r.URL.Query()
+	hidden := hiddenSystemParts(rp, system, q["hide"])
+	opts := &svg.SystemInternalViewOptions{HideEdgeLabels: q.Get("labels") == "off"}
+	var chips []hiddenChip
+	for _, e := range hidden {
+		opts.Hidden = append(opts.Hidden, e.GetRef())
+		chips = append(chips, hiddenChip{Name: e.GetQName(), Ref: e.GetRef().String()})
+	}
+	return diagramView{
+		internal: true,
+		cacheKey: fmt.Sprintf("%s?i=true&l=%t&h=%s", system.GetRef(), opts.HideEdgeLabels, refsKey(opts.Hidden)),
+		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
+			return rd.SystemInternalGraph(ctx, system, opts)
+		},
+		params: map[string]any{
+			// Always explicit, as for detail=: a shared link keeps showing what
+			// its author saw, whatever the default becomes.
+			"LabelOptions": []linkOption{
+				{Name: "On", Href: setQueryParam(r, "labels", "on").RequestURI(), Active: !opts.HideEdgeLabels},
+				{Name: "Off", Href: setQueryParam(r, "labels", "off").RequestURI(), Active: opts.HideEdgeLabels},
+			},
+			// Shift-clicking an entity hides it, and its chip brings it back.
+			"ShiftClickAction": "hide",
+			"HiddenChips":      chips,
+		},
+	}
+}
+
 func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID string) {
 	systemRef, err := catalog.ParseRefAs(catalog.KindSystem, systemID)
 	if err != nil {
@@ -792,106 +924,13 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 	}
 	params["EntityURL"] = systemURL
 
-	// Parse view options from query params:
-	// - s= (select): narrow the view to these systems, shown with their parts
-	// - detail= (systems|apis|all): how far into a system the view goes
-	// - labels= (on|off): whether the internal view labels its edges
-	// - hide= (select): entities of the system the internal view leaves out
-	q := r.URL.Query()
-	var selectedSystems []*catalog.Ref
-	for _, v := range q["s"] {
-		if ref, err := catalog.ParseRefAs(catalog.KindSystem, v); err == nil {
-			selectedSystems = append(selectedSystems, ref)
-		}
-	}
-
-	detail := svg.ParseDetailLevel(q.Get("detail"), svg.DetailAPIs)
-	viewOpts := svg.NewSystemViewOptions(selectedSystems, detail)
-
-	internalView := r.URL.Query().Get("view") == "internal"
-	hidden := hiddenSystemParts(data.repo, system, q["hide"])
-	internalOpts := &svg.SystemInternalViewOptions{HideEdgeLabels: q.Get("labels") == "off"}
-	for _, e := range hidden {
-		internalOpts.Hidden = append(internalOpts.Hidden, e.GetRef())
-	}
-	// Each view is keyed by the params it uses, so that one the other view
-	// ignores cannot cache the same diagram twice.
-	cacheKey := fmt.Sprintf("%s?s=%s&d=%s", system.GetRef(),
-		refsKey(viewOpts.SelectedSystems), viewOpts.Detail)
-	if internalView {
-		cacheKey = fmt.Sprintf("%s?i=true&l=%t&h=%s", system.GetRef(),
-			internalOpts.HideEdgeLabels, refsKey(internalOpts.Hidden))
-	}
-
-	svgResult, ok := data.lookupSVG(cacheKey)
-	if !ok {
-		var err error
-		ctx, cancel := s.withDotTimeout(r.Context())
-		defer cancel()
-		renderer := s.svgRenderer(data)
-		if internalView {
-			svgResult, err = renderer.SystemInternalGraph(ctx, system, internalOpts)
-		} else {
-			svgResult, err = renderer.SystemExternalGraph(ctx, system, viewOpts)
-		}
-		if err != nil {
-			http.Error(w, "Failed to render SVG", http.StatusInternalServerError)
-			log.Printf("Failed to render SVG: %v", err)
-			return
-		}
-		data.storeSVG(cacheKey, svgResult)
-	}
-
-	// For the external view, we also want to show chips for all external systems.
-	if !internalView {
-		selectedIDs := map[string]bool{}
-		for _, r := range viewOpts.SelectedSystems {
-			selectedIDs[r.String()] = true
-		}
-
-		// Selecting nothing selects everything.
-		narrowed := len(selectedIDs) > 0
-		surroundingSystems := data.repo.SurroundingSystems(system)
-		var chips []externalChip
-		for _, sys := range surroundingSystems {
-			selected := selectedIDs[sys.GetRef().String()]
-			chips = append(chips, externalChip{
-				Name:     sys.GetQName(),
-				Ref:      sys.GetRef().String(),
-				Selected: !narrowed || selected,
-				Sole:     selected && len(selectedIDs) == 1,
-			})
-		}
-		params["ExternalChips"] = chips
-		params["DetailOptions"] = []detailOption{
-			{Value: "systems", Name: "Systems", Active: detail == svg.DetailSystems},
-			{Value: "apis", Name: "APIs", Active: detail == svg.DetailAPIs},
-			{Value: "all", Name: "All", Active: detail == svg.DetailAll},
-		}
+	var view diagramView
+	if r.URL.Query().Get("view") == "internal" {
+		view = systemInternalView(r, data.repo, system)
 	} else {
-		// Always explicit, as for detail=: a shared link keeps showing what its
-		// author saw, whatever the default becomes.
-		params["LabelOptions"] = []linkOption{
-			{Name: "On", Href: setQueryParam(r, "labels", "on").RequestURI(), Active: !internalOpts.HideEdgeLabels},
-			{Name: "Off", Href: setQueryParam(r, "labels", "off").RequestURI(), Active: internalOpts.HideEdgeLabels},
-		}
-		// Shift-clicking an entity hides it, and its chip brings it back.
-		params["ShiftClickAction"] = "hide"
-		var chips []hiddenChip
-		for _, e := range hidden {
-			chips = append(chips, hiddenChip{Name: e.GetQName(), Ref: e.GetRef().String()})
-		}
-		params["HiddenChips"] = chips
+		view = systemExternalView(r, data.repo, system)
 	}
-	params["SVGTabs"] = []svgTab{
-		{Active: !internalView, Name: "External", Href: setQueryParam(r, "view", "external").RequestURI()},
-		{Active: internalView, Name: "Internal", Href: setQueryParam(r, "view", "internal").RequestURI()},
-	}
-	params["SVG"] = template.HTML(svgResult.SVG)
-	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata)
-	if err != nil {
-		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
-		log.Printf("Failed to create metadata JSON: %v", err)
+	if !s.addDiagramView(w, r, data, view, params) {
 		return
 	}
 
@@ -1215,6 +1254,40 @@ func (s *Server) serveDomains(w http.ResponseWriter, r *http.Request) {
 	s.serveHTMLPage(w, r, "domains.html", params)
 }
 
+// domainExternalView is the domains around domain and how they relate to it:
+// the system view's controls, one level up. Its params:
+// - s= (select): narrow the view to these domains
+// - detail= (domains|systems): whether their systems are drawn
+func domainExternalView(r *http.Request, rp *repo.Repository, domain *catalog.Domain) diagramView {
+	detail := svg.ParseDetailLevel(r.URL.Query().Get("detail"), svg.DetailSystems)
+	opts := svg.NewDomainViewOptions(parseSelection(r, catalog.KindDomain), detail)
+	return diagramView{
+		cacheKey: fmt.Sprintf("%s?s=%s&d=%s", domain.GetRef(), refsKey(opts.SelectedDomains), opts.Detail),
+		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
+			return rd.DomainExternalGraph(ctx, domain, opts)
+		},
+		params: map[string]any{
+			"ExternalChips": externalChips(rp.SurroundingDomains(domain), opts.SelectedDomains),
+			"DetailOptions": []detailOption{
+				{Value: "domains", Name: "Domains", Active: detail == svg.DetailDomains},
+				{Value: "systems", Name: "Systems", Active: detail == svg.DetailSystems},
+			},
+		},
+	}
+}
+
+// domainInternalView is the systems of domain and how they relate. It has no
+// params.
+func domainInternalView(domain *catalog.Domain) diagramView {
+	return diagramView{
+		internal: true,
+		cacheKey: domain.GetRef().String() + "?i=true",
+		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
+			return rd.DomainInternalGraph(ctx, domain)
+		},
+	}
+}
+
 func (s *Server) serveDomain(w http.ResponseWriter, r *http.Request, domainID string) {
 	domainRef, err := catalog.ParseRefAs(catalog.KindDomain, domainID)
 	if err != nil {
@@ -1233,83 +1306,19 @@ func (s *Server) serveDomain(w http.ResponseWriter, r *http.Request, domainID st
 		"Domain":    domain,
 	}
 
-	// Same two controls as the system view, one level up: s= selects
-	// neighboring domains, detail= draws their systems or just the domains.
-	q := r.URL.Query()
-	var selectedDomains []*catalog.Ref
-	for _, v := range q["s"] {
-		if ref, err := catalog.ParseRefAs(catalog.KindDomain, v); err == nil {
-			selectedDomains = append(selectedDomains, ref)
-		}
-	}
-	detail := svg.ParseDetailLevel(q.Get("detail"), svg.DetailSystems)
-	viewOpts := svg.NewDomainViewOptions(selectedDomains, detail)
-
-	internalView := q.Get("view") == "internal"
-	// The internal view uses none of the external view's params, and is keyed
-	// without them, so that they cannot cache the same diagram twice.
-	cacheKey := fmt.Sprintf("%s?s=%s&d=%s", domain.GetRef(),
-		refsKey(viewOpts.SelectedDomains), viewOpts.Detail)
-	if internalView {
-		cacheKey = domain.GetRef().String() + "?i=true"
-	}
-
-	svgResult, ok := data.lookupSVG(cacheKey)
-	if !ok {
-		var err error
-		ctx, cancel := s.withDotTimeout(r.Context())
-		defer cancel()
-		renderer := s.svgRenderer(data)
-		if internalView {
-			svgResult, err = renderer.DomainInternalGraph(ctx, domain)
-		} else {
-			svgResult, err = renderer.DomainExternalGraph(ctx, domain, viewOpts)
-		}
-		if err != nil {
-			http.Error(w, "Failed to render SVG", http.StatusInternalServerError)
-			log.Printf("Failed to render SVG: %v", err)
-			return
-		}
-		data.storeSVG(cacheKey, svgResult)
-	}
-
-	if !internalView {
-		selectedIDs := map[string]bool{}
-		for _, r := range viewOpts.SelectedDomains {
-			selectedIDs[r.String()] = true
-		}
-		narrowed := len(selectedIDs) > 0
-		var chips []externalChip
-		for _, dom := range data.repo.SurroundingDomains(domain) {
-			selected := selectedIDs[dom.GetRef().String()]
-			chips = append(chips, externalChip{
-				Name:     dom.GetQName(),
-				Ref:      dom.GetRef().String(),
-				Selected: !narrowed || selected,
-				Sole:     selected && len(selectedIDs) == 1,
-			})
-		}
-		params["ExternalChips"] = chips
-		params["DetailOptions"] = []detailOption{
-			{Value: "domains", Name: "Domains", Active: detail == svg.DetailDomains},
-			{Value: "systems", Name: "Systems", Active: detail == svg.DetailSystems},
-		}
-	}
 	params["EntityURL"], err = toURLWithContext(r.Context(), domain)
 	if err != nil {
 		http.Error(w, "Failed to build domain URL", http.StatusInternalServerError)
 		log.Printf("Failed to build domain URL: %v", err)
 		return
 	}
-	params["SVGTabs"] = []svgTab{
-		{Active: !internalView, Name: "External", Href: setQueryParam(r, "view", "external").RequestURI()},
-		{Active: internalView, Name: "Internal", Href: setQueryParam(r, "view", "internal").RequestURI()},
+	var view diagramView
+	if r.URL.Query().Get("view") == "internal" {
+		view = domainInternalView(domain)
+	} else {
+		view = domainExternalView(r, data.repo, domain)
 	}
-	params["SVG"] = template.HTML(svgResult.SVG)
-	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata)
-	if err != nil {
-		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
-		log.Printf("Failed to create metadata JSON: %v", err)
+	if !s.addDiagramView(w, r, data, view, params) {
 		return
 	}
 
