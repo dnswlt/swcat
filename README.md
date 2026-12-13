@@ -1,32 +1,20 @@
 # swcat
 
-`swcat` is a lightweight, file-based software catalog designed to help you
-maintain a clear and concise overview of the applications, services, and APIs
-within your team or organization.
+`swcat` is a lightweight software catalog designed to help you maintain a clear
+and concise overview of the applications, services, and APIs within your team or
+organization.
 
-Instead of relying purely on auto-discovery, teams describe their intended
-architecture in plain YAML files (domains, systems, components, APIs, resources,
-and groups). `swcat` serves the catalog from a local directory or directly from
-a Git repository, generates interactive SVG diagrams, exposes a query language
-and JSON API, and provides linting and drift checks to surface where the catalog
-and running systems diverge.
+Hand-maintained architecture docs tend to go stale, while pure auto-discovery
+usually produces noisy inventories without much structure. `swcat` takes a
+middle ground: teams maintain a curated, Git-versioned model of their
+architecture, and `swcat` checks that model against what is actually running
+through CEL lint rules, workload and repository scans, and observed runtime
+dependencies. On top of that model, it generates interactive SVG diagrams and
+exposes a query language and JSON API for both engineers and AI agents.
 
 ![swcat tour showing domain, system, and component diagrams and relationship search](https://github.com/user-attachments/assets/76a904ab-3c7f-4e27-9859-55bdcf599e1b)
 
 ## Features
-
-### Catalog as code
-
-Entities are defined in YAML files using a Kubernetes-style schema
-(`apiVersion`, `kind`, `metadata`, `spec`), modeled after the
-[Backstage Software Catalog](https://backstage.io/docs/features/software-catalog/descriptor-format)
-with minor adjustments. Keeping the catalog in Git lets teams review
-architectural changes through normal pull requests.
-
-When connected to a [remote Git repository](https://dnswlt.github.io/swcat/user-guide/remote-catalog/),
-`swcat` lets you switch between branches and tags in the UI (for example, to
-preview a pull request or inspect an older release) and make quick metadata
-edits in the browser that can be pushed as a branch for review.
 
 ### Interactive architecture diagrams
 
@@ -43,6 +31,47 @@ labels or individual entities interactively or via annotations. Clicking a node
 navigates to that entity, and hovering or clicking an edge lists all
 relationships it represents.
 
+### Linting and drift detection
+
+A curated catalog is only useful if it stays accurate as systems change.
+`swcat` validates entities on load and provides a
+[linting framework](https://dnswlt.github.io/swcat/user-guide/linting/) to catch
+gaps between the catalog and reality:
+
+- **[CEL rules](https://dnswlt.github.io/swcat/user-guide/linting/cel/):**
+  Enforce team or organizational conventions such as required descriptions,
+  owners, links, naming patterns, or expected relationships.
+- **[Observed dependencies](https://dnswlt.github.io/swcat/user-guide/linting/observed-dependencies/):**
+  External runtime or messaging tools report observed endpoints through the HTTP
+  API, and `swcat` warns when an observed component dependency is missing from
+  the catalog.
+- **External scans and link checks:** On-demand scans compare the catalog
+  against workloads in [Prometheus](https://dnswlt.github.io/swcat/user-guide/linting/prometheus/)
+  or [Kubernetes](https://dnswlt.github.io/swcat/user-guide/linting/kubernetes/)
+  (experimental) and repositories in
+  [Bitbucket](https://dnswlt.github.io/swcat/user-guide/linting/bitbucket/) to
+  find untracked services, while a link check reports broken entity links.
+- **Plugin and tool findings:** Plugins and external checks (such as SBOM
+  dependency checks) can report findings through status observations so they
+  appear alongside built-in lint results.
+
+### Plugins, live data, and extensibility
+
+Fast-changing operational details do not belong in hand-edited YAML. `swcat`
+keeps the curated architecture separate from live data:
+
+- **[Plugins](https://dnswlt.github.io/swcat/user-guide/plugins/):** Built-in
+  and gRPC plugins fetch dynamic data from external systems on demand or on a
+  schedule and attach it as [status observations](https://dnswlt.github.io/swcat/user-guide/json-api/#status-observations)
+  stored in a database, which CI/CD jobs and other tools can also push through
+  the JSON API.
+- **[Starlark links](https://dnswlt.github.io/swcat/user-guide/starlark-links/):**
+  Generate links to dashboards, deployment systems, or repositories dynamically
+  with Starlark scripts.
+- **[Custom content](https://dnswlt.github.io/swcat/user-guide/custom-content/):**
+  Display annotations and status observations as collapsible sections on entity
+  pages, either as formatted JSON or using custom Go HTML templates.
+
 ### Query language and JSON API
 
 A structured [query language](https://dnswlt.github.io/swcat/user-guide/query-syntax/)
@@ -58,45 +87,25 @@ finds all components consuming an API whose provider is owned by
 [JSON API](https://dnswlt.github.io/swcat/user-guide/json-api/), plugin
 triggers, and Starlark link filters.
 
-### Linting and drift detection
+### Git-backed catalog as code
 
-`swcat` validates catalog files on load and includes a
-[linting framework](https://dnswlt.github.io/swcat/user-guide/linting/) to help
-keep the catalog accurate over time:
-
-- **[CEL rules](https://dnswlt.github.io/swcat/user-guide/linting/cel/):**
-  Check entities against organizational conventions such as required
-  descriptions, owners, links, naming patterns, or expected relationships.
-- **[Observed dependencies](https://dnswlt.github.io/swcat/user-guide/linting/observed-dependencies/):**
-  External runtime or messaging tools can report observed endpoints through the
-  HTTP API, and `swcat` warns when an observed component dependency is missing
-  from the catalog.
-- **External scans and link checks:** On-demand scans compare the catalog
-  against workloads in [Prometheus](https://dnswlt.github.io/swcat/user-guide/linting/prometheus/)
-  or [Kubernetes](https://dnswlt.github.io/swcat/user-guide/linting/kubernetes/)
-  (experimental) and repositories in
-  [Bitbucket](https://dnswlt.github.io/swcat/user-guide/linting/bitbucket/) to
-  find untracked services, and a link check reports broken entity links.
-
-### Plugins and extensibility
-
-- **[Plugins](https://dnswlt.github.io/swcat/user-guide/plugins/):** Built-in
-  and gRPC plugins fetch dynamic data from external systems on demand or on a
-  schedule and attach it as [status observations](https://dnswlt.github.io/swcat/user-guide/json-api/#status-observations),
-  which external tools can also push through the JSON API.
-- **[Starlark links](https://dnswlt.github.io/swcat/user-guide/starlark-links/):**
-  Generate links to dashboards, deployment systems, or repositories dynamically
-  with Starlark scripts.
-- **[Custom content](https://dnswlt.github.io/swcat/user-guide/custom-content/):**
-  Display annotations and status observations as collapsible sections on entity
-  pages, either as formatted JSON or using custom Go HTML templates.
+Entities use a Kubernetes-style YAML schema (`apiVersion`, `kind`, `metadata`,
+`spec`) modeled after the
+[Backstage Software Catalog](https://backstage.io/docs/features/software-catalog/descriptor-format)
+with minor adjustments. Keeping the catalog in Git lets teams review
+architectural changes through normal pull requests; when served from a
+[remote Git repository](https://dnswlt.github.io/swcat/user-guide/remote-catalog/),
+`swcat` also lets you switch between branches and tags in the UI and push quick
+metadata edits as a branch for review.
 
 ## Working with AI agents
 
 The [JSON API](https://dnswlt.github.io/swcat/user-guide/json-api/) gives AI
 coding agents a structured source of truth for cross-service questions (such as
 which services depend on an API, or which team owns a component) instead of
-having to guess from individual codebases. The repository includes a
+having to guess from individual codebases. Agents can also query lint findings
+and push status observations through the API, or edit the catalog YAML in Git
+to keep definitions up to date as services evolve. The repository includes a
 ready-to-use agent skill at [skills/swcat-api/SKILL.md](skills/swcat-api/SKILL.md)
 covering the data model, query syntax, and common pitfalls, which teams can
 extend with their own catalog conventions.
