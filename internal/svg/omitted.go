@@ -109,3 +109,14 @@ func (o *omittedRelationships) apply(meta *dot.SVGGraphMetadata) {
 		}
 	}
 }
+
+// internalViewMode returns how the internal view that e is a part of draws it,
+// as its own swcat/internal-view annotation says: catalog.InternalViewHidden,
+// catalog.InternalViewNoEdges, or "" for as usual. It is not inherited: a
+// system that is hidden in its domain's view still shows its own parts.
+func internalViewMode(e catalog.Entity) string {
+	if e == nil || e.GetMetadata() == nil {
+		return ""
+	}
+	return e.GetMetadata().Annotations[catalog.AnnotInternalView]
+}
