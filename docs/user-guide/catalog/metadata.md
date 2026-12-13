@@ -50,7 +50,8 @@ The valid `metadata` fields are the following:
     * `swcat/internal-view` - How the internal view of the entity's system (for a
         system: of its domain) draws the entity. `hidden` leaves it out, together with
         its edges. `no-edges` draws it, but none of its edges, and puts a badge on
-        its box that counts them; hovering or clicking the badge lists them. Use it
+        its box that counts them; hovering or clicking the badge lists them. The
+        entities at the other end list them in their tooltip. Use it
         for entities that would clutter that view, such as a database every
         component uses.
         Other diagrams draw the entity as usual, and the value is not inherited.

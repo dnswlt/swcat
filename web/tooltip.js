@@ -36,9 +36,10 @@ export function createTooltip() {
  * Renders the content of a tooltip for a node or edge, given its metadata
  * entry, or returns '' if the entry has nothing to say. Lists stop after limit
  * entries in all; routes maps entity refs to URLs, which turns entries into
- * links.
+ * links. pinnable says whether a click shows the full list, which is the case
+ * for edges and badges, but not for nodes: clicking one opens the entity.
  */
-export function tooltipContent(info, { limit = Infinity, routes = null } = {}) {
+export function tooltipContent(info, { limit = Infinity, routes = null, pinnable = true } = {}) {
     const title = info?.title || '';
     const attrs = info?.tooltipAttrs || [];
     const sections = info?.sections || [];
@@ -76,17 +77,19 @@ export function tooltipContent(info, { limit = Infinity, routes = null } = {}) {
         content += '</ul></div>';
     }
     if (hidden > 0) {
-        content += `<div class="tooltip-more">+${hidden} more · click to show all</div>`;
+        const hint = pinnable ? ' · click to show all' : '';
+        content += `<div class="tooltip-more">+${hidden} more${hint}</div>`;
     }
     return content;
 }
 
 /**
- * Shows the hover tooltip for a node or edge, given its metadata entry. An
- * entry with nothing to say shows nothing.
+ * Shows the hover tooltip for a node, edge or badge, given its metadata entry.
+ * An entry with nothing to say shows nothing. pinnable is as for
+ * tooltipContent.
  */
-export function showTooltip(info, event) {
-    const content = tooltipContent(info, { limit: HOVER_ITEMS });
+export function showTooltip(info, event, { pinnable = true } = {}) {
+    const content = tooltipContent(info, { limit: HOVER_ITEMS, pinnable });
     if (!content) return;
     tooltip.innerHTML = content;
     tooltip.style.display = 'block';

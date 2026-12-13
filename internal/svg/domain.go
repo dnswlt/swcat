@@ -233,12 +233,8 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 			srcOff := internalViewMode(src) == catalog.InternalViewNoEdges
 			dstOff := internalViewMode(dst) == catalog.InternalViewNoEdges
 			if srcOff || dstOff {
-				if srcOff {
-					omitted.add(src, "Uses", dst)
-				}
-				if dstOff {
-					omitted.add(dst, "Used by", src)
-				}
+				omitted.add(src, "Uses", dst, srcOff)
+				omitted.add(dst, "Used by", src, dstOff)
 				continue
 			}
 			key := src.GetRef().String() + " -> " + dst.GetRef().String()
@@ -252,7 +248,7 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 
 	dw.End()
 	res := dw.Result()
-	omitted.addBadges(res.Metadata)
+	omitted.apply(res.Metadata)
 	return res
 }
 

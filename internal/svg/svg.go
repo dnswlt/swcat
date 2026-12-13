@@ -411,14 +411,14 @@ func internalViewMode(e catalog.Entity) string {
 
 // internalSectionsByStyle names, for an edge of the internal view, how the
 // relationship reads from its source and from its target. They are the
-// sections of the badge of an entity drawn without its edges.
+// sections that list relationships the view leaves out.
 var internalSectionsByStyle = map[dot.EdgeStyle][2]string{
 	dot.ESProvidedBy: {"Provided by", "Provides"},
 	dot.ESNormal:     {"Consumes", "Consumed by"},
 	dot.ESDependsOn:  {"Depends on", "Used by"},
 }
 
-// internalSectionTitles is the order in which the badge lists them.
+// internalSectionTitles is the order in which they are listed.
 var internalSectionTitles = []string{
 	"Provides", "Provided by", "Consumes", "Consumed by", "Depends on", "Used by",
 }
@@ -472,12 +472,8 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *S
 		dstOff := internalViewMode(dst) == catalog.InternalViewNoEdges
 		if srcOff || dstOff {
 			titles := internalSectionsByStyle[style]
-			if srcOff {
-				omitted.add(src, titles[0], dst)
-			}
-			if dstOff {
-				omitted.add(dst, titles[1], src)
-			}
+			omitted.add(src, titles[0], dst, srcOff)
+			omitted.add(dst, titles[1], src, dstOff)
 			return
 		}
 		edge := r.entityEdgeLabel(src, dst, ref, style)
@@ -525,7 +521,7 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *S
 	dw.End()
 
 	res := dw.Result()
-	omitted.addBadges(res.Metadata)
+	omitted.apply(res.Metadata)
 	return res
 }
 

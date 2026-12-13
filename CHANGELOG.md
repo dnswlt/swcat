@@ -16,8 +16,11 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 - The `swcat/internal-view` annotation hides an entity in the internal view of
   its system (or, for a system, of its domain) with `hidden`, or draws it
   without its edges with `no-edges`. A badge on such an entity counts the
-  relationships that are not drawn, and lists them on hover or click. See
+  relationships that are not drawn, and lists them on hover or click; the
+  entities at the other end list them in their tooltip. See
   [Metadata](https://dnswlt.github.io/swcat/user-guide/catalog/metadata/).
+- Components and resources in system and component diagrams show their type
+  in a tooltip, and so do APIs, along with their system and providers.
 
 ### Changed
 

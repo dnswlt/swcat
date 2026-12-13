@@ -222,7 +222,8 @@ function addDiagramListeners() {
         }
         const node = event.target.closest('.clickable-node');
         if (node) {
-            showTooltip(meta.nodes[node.id], event);
+            // Clicking a node opens the entity, so its list cannot be pinned.
+            showTooltip(meta.nodes[node.id], event, { pinnable: false });
         }
     });
 

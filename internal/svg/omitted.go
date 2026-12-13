@@ -10,26 +10,44 @@ import (
 	"github.com/dnswlt/swcat/internal/dot"
 )
 
-// omittedRelationships collects the relationships a view leaves out for the
-// entities it draws without their edges (see catalog.InternalViewNoEdges), so
-// that a badge on each of them can say what is missing. Otherwise such a box
-// looks like an entity nothing uses.
+// omittedRelationships collects the relationships a view leaves out because
+// one of their ends is drawn without its edges (see catalog.InternalViewNoEdges),
+// so that both ends can say what is missing. Otherwise such a box looks like an
+// entity nothing uses, and the boxes at the other end like entities that use
+// nothing.
+//
+// The entity drawn without its edges gets a badge, which counts and lists
+// them. The entities at the other end, of which there can be many, get them
+// listed in their tooltip only: a badge on each of them would scatter badges
+// all over the diagram, and take the meaning of the one that marks a hub.
 type omittedRelationships struct {
 	titles []string                                         // section titles, in the order they are shown
 	byNode map[string]map[string]map[string]dot.TooltipItem // node ref -> section title -> other ref -> item
+	names  map[string]string                                // node ref -> qualified name
+	badged map[string]bool                                  // nodes drawn without their edges
 }
 
 func newOmittedRelationships(titles ...string) *omittedRelationships {
-	return &omittedRelationships{titles: titles, byNode: map[string]map[string]map[string]dot.TooltipItem{}}
+	return &omittedRelationships{
+		titles: titles,
+		byNode: map[string]map[string]map[string]dot.TooltipItem{},
+		names:  map[string]string{},
+		badged: map[string]bool{},
+	}
 }
 
 // add records that the relationship of node to other, listed under section,
-// is not drawn.
-func (o *omittedRelationships) add(node catalog.Entity, section string, other catalog.Entity) {
-	sections := o.byNode[node.GetRef().String()]
+// is not drawn. badge says whether node is the end drawn without its edges.
+func (o *omittedRelationships) add(node catalog.Entity, section string, other catalog.Entity, badge bool) {
+	id := node.GetRef().String()
+	o.names[id] = node.GetQName()
+	if badge {
+		o.badged[id] = true
+	}
+	sections := o.byNode[id]
 	if sections == nil {
 		sections = map[string]map[string]dot.TooltipItem{}
-		o.byNode[node.GetRef().String()] = sections
+		o.byNode[id] = sections
 	}
 	items := sections[section]
 	if items == nil {
@@ -40,34 +58,43 @@ func (o *omittedRelationships) add(node catalog.Entity, section string, other ca
 	items[ref] = dot.TooltipItem{Ref: ref, Label: other.GetQName()}
 }
 
-// addBadges gives each drawn node with omitted relationships a badge that
-// counts and lists them.
-func (o *omittedRelationships) addBadges(meta *dot.SVGGraphMetadata) {
-	for ref, sections := range o.byNode {
+// apply adds what was recorded to the drawn nodes of meta: a badge to those
+// drawn without their edges, and tooltip sections to the others.
+func (o *omittedRelationships) apply(meta *dot.SVGGraphMetadata) {
+	for ref, bySection := range o.byNode {
 		info := meta.Nodes[ref]
 		if info == nil {
 			continue
 		}
-		badge := &dot.NodeBadge{}
+		var sections []dot.TooltipSection
 		n := 0
 		for _, title := range o.titles {
-			items := slices.SortedFunc(maps.Values(sections[title]), func(a, b dot.TooltipItem) int {
+			items := slices.SortedFunc(maps.Values(bySection[title]), func(a, b dot.TooltipItem) int {
 				return cmp.Compare(a.Label, b.Label)
 			})
 			if len(items) == 0 {
 				continue
 			}
 			n += len(items)
-			badge.Sections = append(badge.Sections, dot.TooltipSection{Title: title, Items: items})
+			sections = append(sections, dot.TooltipSection{Title: title, Items: items})
 		}
 		if n == 0 {
 			continue
 		}
-		badge.Text = fmt.Sprint(n)
-		badge.Title = fmt.Sprintf("%d relationships not drawn", n)
-		if n == 1 {
-			badge.Title = "1 relationship not drawn"
+		if o.badged[ref] {
+			title := fmt.Sprintf("%d relationships not drawn", n)
+			if n == 1 {
+				title = "1 relationship not drawn"
+			}
+			info.Badge = &dot.NodeBadge{Text: fmt.Sprint(n), Title: title, Sections: sections}
+			continue
 		}
-		info.Badge = badge
+		for _, s := range sections {
+			s.Title += " (not drawn)"
+			info.Sections = append(info.Sections, s)
+		}
+		if info.Title == "" {
+			info.Title = o.names[ref]
+		}
 	}
 }

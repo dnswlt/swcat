@@ -51,3 +51,9 @@ test('labels are escaped', () => {
     const html = tooltipContent({ sections: [{ title: '<b>', items: [{ ref: 'x', label: '<i>' }] }] });
     assert.doesNotMatch(html, /<b>|<i>/);
 });
+
+test('a node tooltip does not offer to show all: a click opens the entity', () => {
+    const html = tooltipContent(apis(HOVER_ITEMS + 2), { limit: HOVER_ITEMS, pinnable: false });
+    assert.match(html, /\+2 more</);
+    assert.doesNotMatch(html, /click/);
+});

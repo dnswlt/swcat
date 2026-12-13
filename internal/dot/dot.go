@@ -16,6 +16,8 @@ type NodeInfo struct {
 	Label        string        `json:"label"`
 	Title        string        `json:"title,omitempty"`        // Optional tooltip title (typically the entity's qname).
 	TooltipAttrs []TooltipAttr `json:"tooltipAttrs,omitempty"` // Optional key/value pairs to be displayed in tooltips.
+	// Optional lists of entities, such as relationships the view leaves out.
+	Sections []TooltipSection `json:"sections,omitempty"`
 	// Optional badge on the node's upper right corner, which the frontend
 	// draws on top of the SVG.
 	Badge *NodeBadge `json:"badge,omitempty"`

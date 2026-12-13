@@ -69,8 +69,26 @@
     .rich-tooltip .tooltip-section + .tooltip-section {
         margin-top: 6px;
     }
+    /* Lists that follow attributes start a block of their own, so that their
+       heading does not read as one more attribute. */
+    .rich-tooltip .tooltip-attrs + .tooltip-section {
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .rich-tooltip .tooltip-section-title {
+        margin-bottom: 2px;
+    }
     .rich-tooltip .tooltip-section li {
         word-break: break-word;
+        position: relative;
+        padding-left: 10px;
+    }
+    .rich-tooltip .tooltip-section li::before {
+        content: "•";
+        position: absolute;
+        left: 0;
+        color: #9ca3af; /* gray-400 */
     }
     .rich-tooltip .tooltip-section a:hover {
         text-decoration: underline;
@@ -78,6 +96,11 @@
 
     .rich-tooltip .tooltip-count {
         font-weight: 400;
+        margin-left: 2px;
+        padding: 0 6px;
+        border-radius: 9999px;
+        background-color: rgba(255, 255, 255, 0.15);
+        color: #f9fafb; /* gray-50 */
     }
 
     .rich-tooltip .tooltip-more {

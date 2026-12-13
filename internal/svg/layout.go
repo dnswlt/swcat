@@ -173,27 +173,34 @@ func (r *render) labels(e catalog.Entity) []dot.NodeLabel {
 	return labels
 }
 
-// nodeTooltipAttrs builds the tooltip attributes for a node. Tooltip content is
-// tailored to the diagram kind: e.g. on a system view, API nodes get a
-// "provided by" entry, since seeing the implementing component is useful when
-// many APIs from different systems appear together.
+// nodeTooltipAttrs builds the tooltip attributes for a node: what the box does
+// not show, on the views where it helps. On system and component views, the
+// parts of a system show their type, and API nodes also the system they belong
+// to and who provides them, since seeing the implementing component is useful
+// when many APIs from different systems appear together.
 func (r *render) nodeTooltipAttrs(e catalog.Entity) []dot.TooltipAttr {
-	switch a := e.(type) {
-	case *catalog.API:
-		switch r.kind {
-		case DiagramSystem, DiagramComponent:
-			providers := a.GetProviders()
-			names := make([]string, len(providers))
-			for i, p := range providers {
-				names[i] = p.QName()
-			}
-			return []dot.TooltipAttr{
-				{Key: "system", Value: a.GetSystem().QName()},
-				{Key: "provided by", Value: strings.Join(names, ", ")},
-			}
+	if r.kind != DiagramSystem && r.kind != DiagramComponent {
+		return nil
+	}
+	var attrs []dot.TooltipAttr
+	switch e.(type) {
+	case *catalog.Component, *catalog.API, *catalog.Resource:
+		if t := e.GetType(); t != "" {
+			attrs = append(attrs, dot.TooltipAttr{Key: "type", Value: t})
 		}
 	}
-	return nil
+	if a, ok := e.(*catalog.API); ok {
+		providers := a.GetProviders()
+		names := make([]string, len(providers))
+		for i, p := range providers {
+			names[i] = p.QName()
+		}
+		attrs = append(attrs,
+			dot.TooltipAttr{Key: "system", Value: a.GetSystem().QName()},
+			dot.TooltipAttr{Key: "provided by", Value: strings.Join(names, ", ")},
+		)
+	}
+	return attrs
 }
 
 func (r *render) nodeLayout(e catalog.Entity) dot.NodeLayout {

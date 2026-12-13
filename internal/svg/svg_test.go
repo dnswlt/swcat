@@ -369,10 +369,28 @@ func TestSystemInternalGraph_InternalViewAnnotation(t *testing.T) {
 	}) {
 		t.Errorf("badge sections = %+v, want %+v", badge.Sections, want)
 	}
+	// The other ends get no badge, but their tooltips list what is missing,
+	// and say what type they are.
 	for _, ref := range []string{"component:a", "component:b"} {
-		if res.Metadata.Nodes[ref].Badge != nil {
-			t.Errorf("%s has a badge, but all its drawn neighbors' edges are drawn", ref)
+		info := res.Metadata.Nodes[ref]
+		if info.Badge != nil {
+			t.Errorf("%s has a badge, but only entities drawn without edges get one", ref)
 		}
+		want := []dot.TooltipSection{{Title: "Consumes (not drawn)", Items: []dot.TooltipItem{{Ref: "api:api", Label: "api"}}}}
+		if !slices.EqualFunc(info.Sections, want, func(x, y dot.TooltipSection) bool {
+			return x.Title == y.Title && slices.Equal(x.Items, y.Items)
+		}) {
+			t.Errorf("%s tooltip sections = %+v, want %+v", ref, info.Sections, want)
+		}
+		if info.Title != strings.TrimPrefix(ref, "component:") {
+			t.Errorf("%s tooltip title = %q", ref, info.Title)
+		}
+		if want := []dot.TooltipAttr{{Key: "type", Value: "service"}}; !slices.Equal(info.TooltipAttrs, want) {
+			t.Errorf("%s tooltip attrs = %v, want %v", ref, info.TooltipAttrs, want)
+		}
+	}
+	if attrs := res.Metadata.Nodes["api:api"].TooltipAttrs; len(attrs) == 0 || attrs[0] != (dot.TooltipAttr{Key: "type", Value: "openapi"}) {
+		t.Errorf("api:api tooltip attrs = %v, want the type first", attrs)
 	}
 }
 
