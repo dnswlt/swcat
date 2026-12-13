@@ -2,10 +2,12 @@ package svg
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/dnswlt/swcat/internal/catalog"
+	"github.com/dnswlt/swcat/internal/dot"
 	"github.com/dnswlt/swcat/internal/repo"
 	"github.com/dnswlt/swcat/internal/store"
 )
@@ -140,11 +142,18 @@ func TestDomainInternalGraph_InternalViewAnnotation(t *testing.T) {
 			tickets := r.System(&catalog.Ref{Name: "flights-tickets"})
 			tickets.Metadata.Annotations = map[string]string{catalog.AnnotInternalView: tc.mode}
 			runner := &mockRunner{}
-			if _, err := NewRenderer(r, runner, DefaultConfig()).
-				DomainInternalGraph(context.Background(), dom); err != nil {
+			res, err := NewRenderer(r, runner, DefaultConfig()).DomainInternalGraph(context.Background(), dom)
+			if err != nil {
 				t.Fatal(err)
 			}
 			src := runner.lastDotSource
+			if tc.wantNode {
+				badge := res.Metadata.Nodes["system:flights-tickets"].Badge
+				if badge == nil || len(badge.Sections) == 0 || badge.Sections[0].Title != "Used by" ||
+					!slices.Contains(badge.Sections[0].Items, dot.TooltipItem{Ref: "system:flights-search", Label: "flights-search"}) {
+					t.Errorf("badge of flights-tickets = %+v, want it to list flights-search under Used by", badge)
+				}
+			}
 			if strings.Contains(src, `-> "system:flights-tickets"`) || strings.Contains(src, `"system:flights-tickets" ->`) {
 				t.Errorf("flights-tickets still has edges:\n%s", src)
 			}

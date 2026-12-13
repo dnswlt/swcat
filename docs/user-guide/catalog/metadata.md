@@ -49,8 +49,10 @@ The valid `metadata` fields are the following:
         (e.g., `#7f7f7f`) that should be used to color the entity node in SVG diagrams.
     * `swcat/internal-view` - How the internal view of the entity's system (for a
         system: of its domain) draws the entity. `hidden` leaves it out, together with
-        its edges. `no-edges` draws it, but none of its edges. Use it for entities
-        that would clutter that view, such as a database every component uses.
+        its edges. `no-edges` draws it, but none of its edges, and puts a badge on
+        its box that counts them; hovering or clicking the badge lists them. Use it
+        for entities that would clutter that view, such as a database every
+        component uses.
         Other diagrams draw the entity as usual, and the value is not inherited.
 
 * `tags` - *optional* - A list of single-valued strings that can used to, well,

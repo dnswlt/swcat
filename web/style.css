@@ -148,4 +148,28 @@
         stroke: #8493A5;
         stroke-width: 3;
     }
+
+    /* Badges on nodes (web/badges.js), for what the drawing leaves out. */
+    .node-badge {
+        cursor: pointer;
+    }
+    /* Dark slate: it stands out on every pastel node fill, and on fills
+       catalogs configure, while staying neutral. Red would read as an error. */
+    .node-badge rect {
+        fill: #475569; /* slate-600 */
+        stroke: #475569;
+        stroke-width: 0.75;
+    }
+    .node-badge text {
+        font-family: "Noto Sans", Arial, sans-serif;
+        font-size: 8px;
+        fill: #ffffff;
+        text-anchor: middle;
+        dominant-baseline: central;
+    }
+    .node-badge:hover rect,
+    .node-badge.pinned rect {
+        fill: #334155; /* slate-700 */
+        stroke: #334155;
+    }
 }

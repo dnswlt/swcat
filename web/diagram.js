@@ -1,10 +1,12 @@
 // The SVG diagram embedded in entity pages and the graph page: its metadata
-// sidecar, clickable nodes, hoverable and pinnable edges.
+// sidecar, clickable nodes, hoverable and pinnable edges, and the badges drawn
+// on nodes (badges.js), whose tooltips pin like an edge's.
 //
 // The SVG itself comes from the server, either from graphviz or from the
 // built-in layout engine. Both label their elements the same way — nodes carry
 // the entity ref as their id and a "clickable-node" class, edges are grouped in
 // "svg-edge-N" — which is what lets this work against either of them.
+import { drawBadges } from './badges.js';
 import { claim } from './dom.js';
 import {
     createTooltip, hidePinnedTooltip, hideTooltip, inPinnedTooltip, showPinnedTooltip, showTooltip,
@@ -123,30 +125,36 @@ function onClickNode(node, shiftKey) {
     window.location.href = url;
 }
 
-// Id of the edge kept highlighted by a click, or null if none is pinned. The
-// highlight itself is the .pinned CSS class; this only records which edge
-// carries it, so it can be taken off again. A pinned edge also keeps its
-// tooltip open, in full: the hover tooltip has to cut long lists short.
-let pinnedEdgeId = null;
+// Id of the edge or badge kept highlighted by a click, or null if none is
+// pinned. The highlight itself is the .pinned CSS class; this only records which
+// element carries it, so it can be taken off again. A pinned element also keeps
+// its tooltip open, in full: the hover tooltip has to cut long lists short.
+let pinnedId = null;
 
-function clearPinnedEdge() {
+function clearPinned() {
     hidePinnedTooltip();
-    if (!pinnedEdgeId) return;
-    document.getElementById(pinnedEdgeId)?.classList.remove('pinned');
-    pinnedEdgeId = null;
+    if (!pinnedId) return;
+    document.getElementById(pinnedId)?.classList.remove('pinned');
+    pinnedId = null;
 }
 
-// Pins the given edge, or unpins it if it was already pinned. Only one edge is
-// pinned at a time. event is the click, where the pinned tooltip opens.
-function togglePinnedEdge(edge, event) {
-    const wasPinned = edge.id === pinnedEdgeId;
-    clearPinnedEdge();
-    if (!wasPinned && edge.id) {
-        edge.classList.add('pinned');
-        pinnedEdgeId = edge.id;
+// Pins the given edge or badge, whose tooltip info is given, or unpins it if it
+// was already pinned. Only one element is pinned at a time. event is the
+// click, where the pinned tooltip opens.
+function togglePinned(el, info, event) {
+    const wasPinned = el.id === pinnedId;
+    clearPinned();
+    if (!wasPinned && el.id) {
+        el.classList.add('pinned');
+        pinnedId = el.id;
         hideTooltip();
-        showPinnedTooltip(meta.edges[edge.id], event, meta.routes.entities);
+        showPinnedTooltip(info, event, meta.routes.entities);
     }
+}
+
+// The tooltip info of a badge, which belongs to the node it sits on.
+function badgeInfo(badge) {
+    return meta.nodes[badge.dataset.node]?.badge;
 }
 
 // Registers the document-level ways of dropping a pinned edge: clicking outside
@@ -156,12 +164,12 @@ function initEdgePinning() {
     if (!claim(document.body, 'edgePinningInit')) return;
     document.addEventListener('click', (event) => {
         if (!event.target.closest('#relationships-svg') && !inPinnedTooltip(event.target)) {
-            clearPinnedEdge();
+            clearPinned();
         }
     });
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
-            clearPinnedEdge();
+            clearPinned();
         }
     });
 }
@@ -173,6 +181,13 @@ function addDiagramListeners() {
     if (!svg || !claim(svg, 'svgListeners')) return;
 
     svg.addEventListener('click', e => {
+        // A badge sits on its node, but says something of its own: clicking it
+        // pins its tooltip rather than opening the entity.
+        const badge = e.target.closest('.node-badge');
+        if (badge) {
+            togglePinned(badge, badgeInfo(badge), e);
+            return;
+        }
         const node = e.target.closest('.clickable-node');
         if (node) {
             onClickNode(node, e.shiftKey);
@@ -180,20 +195,27 @@ function addDiagramListeners() {
         }
         const edge = e.target.closest('g.edge');
         if (edge) {
-            togglePinnedEdge(edge, e);
+            togglePinned(edge, meta.edges[edge.id], e);
             return;
         }
         // A click on the diagram background drops the pin.
-        clearPinnedEdge();
+        clearPinned();
     });
 
     svg.addEventListener('mouseover', (event) => {
+        const badge = event.target.closest('.node-badge');
+        if (badge) {
+            if (badge.id !== pinnedId) {
+                showTooltip(badgeInfo(badge), event);
+            }
+            return;
+        }
         // Anywhere on the edge: an external view draws no edge labels, so
         // hovering the line is how an edge is read.
         const edge = event.target.closest('g.edge');
         if (edge) {
             // A pinned edge already shows its tooltip, in full.
-            if (edge.id !== pinnedEdgeId) {
+            if (edge.id !== pinnedId) {
                 showTooltip(meta.edges[edge.id], event);
             }
             return;
@@ -225,16 +247,20 @@ function addDiagramListeners() {
 export function initDiagram() {
     createTooltip();
     loadMetadata();
+    const container = document.querySelector('#relationships-svg');
+    if (container) {
+        drawBadges(container, meta.nodes);
+    }
     addDiagramListeners();
     initEdgePinning();
 }
 
 /**
- * Forgets what belonged to the replaced diagram: the pinned edge, and the
- * tooltips of elements that are gone after a swap.
+ * Forgets what belonged to the replaced diagram: the pinned edge or badge, and
+ * the tooltips of elements that are gone after a swap.
  */
 export function resetPinnedEdge() {
     hideTooltip();
     hidePinnedTooltip();
-    pinnedEdgeId = null;
+    pinnedId = null;
 }

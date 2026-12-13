@@ -67,6 +67,11 @@ must emit:
 - cluster `<g>`: id is `svg-cluster-N`, class `cluster`
 - wrapping `<g>`: class `graphviz-svg`, which pins the font
 
+A node's sidecar entry can carry a `badge`, which the frontend draws on the
+box's corner (`web/badges.js`), growing the SVG where it reaches past the edge.
+It is drawn there rather than by the renderers so that it does not change the
+layout, and works the same for graphviz and `sysview` output.
+
 Most views go through graphviz. The **external** views of a system and of a
 domain do not: both are two columns of neighbors around a focal entity, so
 `internal/sysview` lays them out directly — aligned columns, orthogonal routing,

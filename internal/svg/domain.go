@@ -215,9 +215,10 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 	dw.EndCluster()
 
 	seen := map[string]bool{}
+	omitted := newOmittedRelationships("Uses", "Used by")
 	for _, sRef := range domain.GetSystems() {
 		s := r.repo.System(sRef)
-		if !own[sRef.String()] || internalViewMode(s) == catalog.InternalViewNoEdges {
+		if !own[sRef.String()] {
 			continue
 		}
 		for _, n := range r.systemNeighbors(s) {
@@ -225,12 +226,20 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 			if !own[other.GetRef().String()] {
 				continue // hidden, or belongs to the external view
 			}
-			if internalViewMode(other) == catalog.InternalViewNoEdges {
-				continue
-			}
 			src, dst := s, other
 			if dir == DirIncoming {
 				src, dst = other, s
+			}
+			srcOff := internalViewMode(src) == catalog.InternalViewNoEdges
+			dstOff := internalViewMode(dst) == catalog.InternalViewNoEdges
+			if srcOff || dstOff {
+				if srcOff {
+					omitted.add(src, "Uses", dst)
+				}
+				if dstOff {
+					omitted.add(dst, "Used by", src)
+				}
+				continue
 			}
 			key := src.GetRef().String() + " -> " + dst.GetRef().String()
 			if seen[key] {
@@ -242,7 +251,9 @@ func (r *render) generateDomainInternalDotSource(domain *catalog.Domain) *dot.Do
 	}
 
 	dw.End()
-	return dw.Result()
+	res := dw.Result()
+	omitted.addBadges(res.Metadata)
+	return res
 }
 
 // DomainInternalGraph generates an SVG of the domain's systems and their

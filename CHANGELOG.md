@@ -15,7 +15,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   chip above the diagram brings it back.
 - The `swcat/internal-view` annotation hides an entity in the internal view of
   its system (or, for a system, of its domain) with `hidden`, or draws it
-  without its edges with `no-edges`. See
+  without its edges with `no-edges`. A badge on such an entity counts the
+  relationships that are not drawn, and lists them on hover or click. See
   [Metadata](https://dnswlt.github.io/swcat/user-guide/catalog/metadata/).
 
 ### Changed

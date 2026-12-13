@@ -409,6 +409,20 @@ func internalViewMode(e catalog.Entity) string {
 	return e.GetMetadata().Annotations[catalog.AnnotInternalView]
 }
 
+// internalSectionsByStyle names, for an edge of the internal view, how the
+// relationship reads from its source and from its target. They are the
+// sections of the badge of an entity drawn without its edges.
+var internalSectionsByStyle = map[dot.EdgeStyle][2]string{
+	dot.ESProvidedBy: {"Provided by", "Provides"},
+	dot.ESNormal:     {"Consumes", "Consumed by"},
+	dot.ESDependsOn:  {"Depends on", "Used by"},
+}
+
+// internalSectionTitles is the order in which the badge lists them.
+var internalSectionTitles = []string{
+	"Provides", "Provided by", "Consumes", "Consumed by", "Depends on", "Used by",
+}
+
 func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *SystemInternalViewOptions) *dot.DotSource {
 	hideLabels := opts != nil && opts.HideEdgeLabels
 	hidden := map[string]bool{}
@@ -420,6 +434,7 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *S
 	isHidden := func(e catalog.Entity) bool {
 		return hidden[e.GetRef().String()] || internalViewMode(e) == catalog.InternalViewHidden
 	}
+	omitted := newOmittedRelationships(internalSectionTitles...)
 	dw := dot.New(dot.WriterConfig{
 		EdgeMinLen: r.config.CompactEdgeMinLen,
 	})
@@ -450,9 +465,19 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *S
 
 	// Convenience helper to add an internal dependency edge.
 	addInternalDep := func(src, dst catalog.SystemPart, ref *catalog.LabelRef, style dot.EdgeStyle) {
-		if !src.GetSystem().Equal(dst.GetSystem()) || isHidden(src) || isHidden(dst) ||
-			internalViewMode(src) == catalog.InternalViewNoEdges ||
-			internalViewMode(dst) == catalog.InternalViewNoEdges {
+		if !src.GetSystem().Equal(dst.GetSystem()) || isHidden(src) || isHidden(dst) {
+			return
+		}
+		srcOff := internalViewMode(src) == catalog.InternalViewNoEdges
+		dstOff := internalViewMode(dst) == catalog.InternalViewNoEdges
+		if srcOff || dstOff {
+			titles := internalSectionsByStyle[style]
+			if srcOff {
+				omitted.add(src, titles[0], dst)
+			}
+			if dstOff {
+				omitted.add(dst, titles[1], src)
+			}
 			return
 		}
 		edge := r.entityEdgeLabel(src, dst, ref, style)
@@ -499,7 +524,9 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *S
 
 	dw.End()
 
-	return dw.Result()
+	res := dw.Result()
+	omitted.addBadges(res.Metadata)
+	return res
 }
 
 // SystemExternalGraph generates an SVG for an "external" view of the given

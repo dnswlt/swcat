@@ -16,7 +16,20 @@ type NodeInfo struct {
 	Label        string        `json:"label"`
 	Title        string        `json:"title,omitempty"`        // Optional tooltip title (typically the entity's qname).
 	TooltipAttrs []TooltipAttr `json:"tooltipAttrs,omitempty"` // Optional key/value pairs to be displayed in tooltips.
+	// Optional badge on the node's upper right corner, which the frontend
+	// draws on top of the SVG.
+	Badge *NodeBadge `json:"badge,omitempty"`
 }
+
+// NodeBadge is a small marker on a node that says something the drawing does
+// not show, such as relationships a view leaves out. Hovering it shows Title and
+// the first entities of Sections; clicking it pins a tooltip with all of them.
+type NodeBadge struct {
+	Text     string           `json:"text"`
+	Title    string           `json:"title"`
+	Sections []TooltipSection `json:"sections,omitempty"`
+}
+
 type EdgeInfo struct {
 	From         string        `json:"from"`                   // From entity reference (e.g. api:ns1/super-api).
 	To           string        `json:"to"`                     // To entity reference.

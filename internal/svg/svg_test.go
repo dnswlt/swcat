@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/dnswlt/swcat/internal/catalog"
+	"github.com/dnswlt/swcat/internal/dot"
 	"github.com/dnswlt/swcat/internal/repo"
 )
 
@@ -349,6 +350,29 @@ func TestSystemInternalGraph_InternalViewAnnotation(t *testing.T) {
 	}
 	if want := []string{"component:a -> component:b"}; !slices.Equal(edges, want) {
 		t.Errorf("edges = %v, want %v", edges, want)
+	}
+
+	// The API drawn without its edges says which relationships are missing.
+	// Those of the hidden db are not missing: it is left out altogether.
+	badge := res.Metadata.Nodes["api:api"].Badge
+	if badge == nil {
+		t.Fatal("api:api has no badge")
+	}
+	if badge.Text != "2" || badge.Title != "2 relationships not drawn" {
+		t.Errorf("badge = %q, %q", badge.Text, badge.Title)
+	}
+	want := []dot.TooltipSection{{Title: "Consumed by", Items: []dot.TooltipItem{
+		{Ref: "component:a", Label: "a"}, {Ref: "component:b", Label: "b"},
+	}}}
+	if !slices.EqualFunc(badge.Sections, want, func(x, y dot.TooltipSection) bool {
+		return x.Title == y.Title && slices.Equal(x.Items, y.Items)
+	}) {
+		t.Errorf("badge sections = %+v, want %+v", badge.Sections, want)
+	}
+	for _, ref := range []string{"component:a", "component:b"} {
+		if res.Metadata.Nodes[ref].Badge != nil {
+			t.Errorf("%s has a badge, but all its drawn neighbors' edges are drawn", ref)
+		}
 	}
 }
 
