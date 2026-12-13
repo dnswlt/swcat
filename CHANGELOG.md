@@ -7,6 +7,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-13
+
 ### Added
 
 - The internal view of a system can hide its edge labels (`labels=off`), which
@@ -19,10 +21,10 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   relationships that are not drawn, and lists them on hover or click; the
   entities at the other end list them in their tooltip. See
   [Metadata](https://dnswlt.github.io/swcat/user-guide/catalog/metadata/).
-- Components and resources in system diagrams show their type in a tooltip.
-  So do APIs in system and component diagrams, along with their system and
-  providers. In the internal view of a system, the tooltip also names the other
-  systems an entity has outgoing or incoming relationships with.
+- Components and resources in system diagrams show their type in a tooltip,
+  and so do APIs in system and component diagrams. In the internal view of a
+  system, the tooltip also names the other systems an entity has outgoing or
+  incoming relationships with.
 
 ### Changed
 
@@ -204,7 +206,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   the importer.
 - Diagrams with system boundaries lay out the same way on every render.
 
-[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/dnswlt/swcat/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/dnswlt/swcat/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/dnswlt/swcat/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/dnswlt/swcat/compare/v0.18.1...v0.18.2
