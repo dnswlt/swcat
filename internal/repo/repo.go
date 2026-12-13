@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -244,52 +245,96 @@ func (r *Repository) Resource(ref *catalog.Ref) *catalog.Resource {
 	return getEntity(r.resources, ref, catalog.KindResource)
 }
 
-// SurroundingSystems returns all external systems that have a relationship with any of
-// the given system's components, APIs, or resources.
-func (r *Repository) SurroundingSystems(system *catalog.System) []*catalog.System {
-	extSystemsMap := map[string]*catalog.System{}
-	addExtSys := func(ref *catalog.Ref) {
-		e := r.Entity(ref)
-		if sp, ok := e.(catalog.SystemPart); ok {
-			if !sp.GetSystem().Equal(system.GetRef()) {
-				sys := r.System(sp.GetSystem())
-				extSystemsMap[sys.GetRef().String()] = sys
-			}
-		}
-	}
+// Direction says which way a relationship points, seen from a system.
+type Direction int
 
+const (
+	// Incoming: a part of another system uses or provides a part of the system.
+	Incoming Direction = iota
+	// Outgoing: a part of the system uses or provides a part of another system.
+	Outgoing
+)
+
+// RelationKind is the kind of a relationship.
+type RelationKind int
+
+const (
+	// Uses: a component consumes an API, or a component or resource depends on
+	// a component or resource.
+	Uses RelationKind = iota
+	// Provides: a component provides an API.
+	Provides
+)
+
+// ExternalRelationship is a relationship between a part of a system and a
+// part of another system.
+type ExternalRelationship struct {
+	Part  catalog.SystemPart // the part of the system
+	Other catalog.SystemPart // the part of the other system
+	Ref   *catalog.LabelRef  // the reference that declares the relationship
+	Dir   Direction
+	Kind  RelationKind
+}
+
+// ExternalRelationships returns all relationships between the parts of system
+// and the parts of other systems. The system views and their filters all build
+// on it, so that they agree on which systems are neighbors.
+//
+// The result is ordered by part: components first, then APIs, then resources.
+func (r *Repository) ExternalRelationships(system *catalog.System) []ExternalRelationship {
+	var rels []ExternalRelationship
+	add := func(part catalog.SystemPart, ref *catalog.LabelRef, dir Direction, kind RelationKind) {
+		other, ok := r.Entity(ref.Ref).(catalog.SystemPart)
+		if !ok || other.GetSystem().Equal(system.GetRef()) || r.System(other.GetSystem()) == nil {
+			return
+		}
+		rels = append(rels, ExternalRelationship{Part: part, Other: other, Ref: ref, Dir: dir, Kind: kind})
+	}
 	for _, cRef := range system.GetComponents() {
 		c := r.Component(cRef)
-		for _, r := range c.Spec.ConsumesAPIs {
-			addExtSys(r.Ref)
+		for _, ref := range c.Spec.ConsumesAPIs {
+			add(c, ref, Outgoing, Uses)
 		}
-		for _, r := range c.Spec.DependsOn {
-			addExtSys(r.Ref)
+		for _, ref := range c.Spec.ProvidesAPIs {
+			add(c, ref, Outgoing, Provides)
 		}
-		for _, r := range c.GetDependents() {
-			addExtSys(r.Ref)
+		for _, ref := range c.Spec.DependsOn {
+			add(c, ref, Outgoing, Uses)
+		}
+		for _, ref := range c.GetDependents() {
+			add(c, ref, Incoming, Uses)
 		}
 	}
 	for _, aRef := range system.GetAPIs() {
 		a := r.API(aRef)
-		for _, r := range a.GetConsumers() {
-			addExtSys(r.Ref)
+		for _, ref := range a.GetConsumers() {
+			add(a, ref, Incoming, Uses)
+		}
+		for _, ref := range a.GetProviders() {
+			add(a, ref, Incoming, Provides)
 		}
 	}
 	for _, rRef := range system.GetResources() {
 		res := r.Resource(rRef)
-		for _, r := range res.Spec.DependsOn {
-			addExtSys(r.Ref)
+		for _, ref := range res.Spec.DependsOn {
+			add(res, ref, Outgoing, Uses)
 		}
-		for _, r := range res.GetDependents() {
-			addExtSys(r.Ref)
+		for _, ref := range res.GetDependents() {
+			add(res, ref, Incoming, Uses)
 		}
 	}
+	return rels
+}
 
-	var result []*catalog.System
-	for _, sys := range extSystemsMap {
-		result = append(result, sys)
+// SurroundingSystems returns all other systems that have a relationship with
+// any of the given system's components, APIs, or resources, sorted by name.
+func (r *Repository) SurroundingSystems(system *catalog.System) []*catalog.System {
+	systems := map[string]*catalog.System{}
+	for _, rel := range r.ExternalRelationships(system) {
+		sys := r.System(rel.Other.GetSystem())
+		systems[sys.GetRef().String()] = sys
 	}
+	result := slices.Collect(maps.Values(systems))
 	slices.SortFunc(result, func(a, b *catalog.System) int {
 		return strings.Compare(a.GetQName(), b.GetQName())
 	})

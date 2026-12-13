@@ -30,8 +30,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   its parts.
 - A component that provides an API of another system now connects the two
   systems in the external views of systems and domains, with a hollow arrow
-  pointing at the API, as in the other diagrams. The internal view of a system
-  names that system in the tooltips at both ends.
+  pointing at the API, as in the other diagrams, and in the filters above them.
+  The internal view of a system names that system in the tooltips at both ends.
 
 ### Fixed
 

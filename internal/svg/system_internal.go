@@ -8,6 +8,7 @@ import (
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/dot"
+	"github.com/dnswlt/swcat/internal/repo"
 )
 
 // SystemInternalViewOptions configures the internal view of a system.
@@ -146,7 +147,7 @@ func (r *render) generateSystemInternalDotSource(system *catalog.System, opts *S
 func (r *render) addOtherSystems(system *catalog.System, meta *dot.SVGGraphMetadata) {
 	type partInfo struct {
 		part    catalog.Entity
-		systems map[DependencyDir]map[string]dot.TooltipItem // direction -> system ref -> item
+		systems map[repo.Direction]map[string]dot.TooltipItem // direction -> system ref -> item
 	}
 	parts := map[string]*partInfo{}
 	for _, nb := range r.systemNeighbors(system) {
@@ -154,12 +155,12 @@ func (r *render) addOtherSystems(system *catalog.System, meta *dot.SVGGraphMetad
 			// The relationship's end in system: its source if the neighbor is
 			// depended on, its target if the neighbor depends on it.
 			part := rel.from
-			if nb.direction == DirIncoming {
+			if nb.direction == repo.Incoming {
 				part = rel.to
 			}
 			pi := parts[part.GetRef().String()]
 			if pi == nil {
-				pi = &partInfo{part: part, systems: map[DependencyDir]map[string]dot.TooltipItem{}}
+				pi = &partInfo{part: part, systems: map[repo.Direction]map[string]dot.TooltipItem{}}
 				parts[part.GetRef().String()] = pi
 			}
 			if pi.systems[nb.direction] == nil {
@@ -170,11 +171,11 @@ func (r *render) addOtherSystems(system *catalog.System, meta *dot.SVGGraphMetad
 		}
 	}
 	keys := []struct {
-		dir DependencyDir
+		dir repo.Direction
 		key string
 	}{
-		{DirOutgoing, "outgoing"},
-		{DirIncoming, "incoming"},
+		{repo.Outgoing, "outgoing"},
+		{repo.Incoming, "incoming"},
 	}
 	for id, pi := range parts {
 		info := meta.Nodes[id]

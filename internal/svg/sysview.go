@@ -7,6 +7,7 @@ import (
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/dot"
+	"github.com/dnswlt/swcat/internal/repo"
 	"github.com/dnswlt/swcat/internal/sysview"
 )
 
@@ -199,7 +200,7 @@ func (b *diagramBuilder) edge(src, dst catalog.Entity, dep *extSysPartDep, class
 // relationship is of another kind, the arrow gets a normal head.
 func (d *extSysPartDep) onlyProvides() bool {
 	for _, rel := range d.rels {
-		if rel.kind != relProvides {
+		if rel.kind != repo.Provides {
 			return false
 		}
 	}
@@ -209,17 +210,17 @@ func (d *extSysPartDep) onlyProvides() bool {
 // usedSection is one section of an arrow's tooltip. It lists the entities of
 // one kind (e.g. APIs) that the arrow's relationships of one kind lead to.
 type usedSection struct {
-	rel   relKind
+	rel   repo.RelationKind
 	kind  catalog.Kind
 	title string
 }
 
 // usedSectionTitles lists the sections of an arrow's tooltip, in order.
 var usedSectionTitles = []usedSection{
-	{relUses, catalog.KindAPI, "APIs"},
-	{relUses, catalog.KindComponent, "Components"},
-	{relUses, catalog.KindResource, "Resources"},
-	{relProvides, catalog.KindAPI, "Provides"},
+	{repo.Uses, catalog.KindAPI, "APIs"},
+	{repo.Uses, catalog.KindComponent, "Components"},
+	{repo.Uses, catalog.KindResource, "Resources"},
+	{repo.Provides, catalog.KindAPI, "Provides"},
 }
 
 // usedSections builds the tooltip sections of an arrow. They list the entities

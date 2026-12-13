@@ -159,32 +159,15 @@ func NewSystemViewOptions(selectedSystems []*catalog.Ref, detail DetailLevel) *S
 	}
 }
 
-type DependencyDir int
-
-const (
-	DirIncoming DependencyDir = iota
-	DirOutgoing
-)
-
 // orient puts the two ends of a dependency in the order it points: from the
 // dependent to what it depends on. focal is the end on the focal entity's side,
 // other the end on the neighbor's; dir says which way the dependency goes.
-func orient(focal, other catalog.Entity, dir DependencyDir) (from, to catalog.Entity) {
-	if dir == DirIncoming {
+func orient(focal, other catalog.Entity, dir repo.Direction) (from, to catalog.Entity) {
+	if dir == repo.Incoming {
 		return other, focal
 	}
 	return focal, other
 }
-
-// relKind is the kind of a relationship.
-type relKind int
-
-const (
-	// from consumes the API to, or depends on the component or resource to.
-	relUses relKind = iota
-	// from is a component that provides the API to.
-	relProvides
-)
 
 // relationship is one relationship from the catalog, between the entities that
 // declare it. These are not always the entities that are drawn. The arrow
@@ -194,10 +177,10 @@ type relationship struct {
 	from catalog.Entity
 	to   catalog.Entity
 	ref  *catalog.LabelRef
-	kind relKind
+	kind repo.RelationKind
 }
 
-func newRelationship(focal, other catalog.Entity, ref *catalog.LabelRef, dir DependencyDir, kind relKind) relationship {
+func newRelationship(focal, other catalog.Entity, ref *catalog.LabelRef, dir repo.Direction, kind repo.RelationKind) relationship {
 	from, to := orient(focal, other, dir)
 	return relationship{from: from, to: to, ref: ref, kind: kind}
 }
@@ -211,7 +194,7 @@ func newRelationship(focal, other catalog.Entity, ref *catalog.LabelRef, dir Dep
 type extSysPartDep struct {
 	source    catalog.Entity
 	target    catalog.Entity
-	direction DependencyDir
+	direction repo.Direction
 	rels      []relationship
 }
 
@@ -284,13 +267,10 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 	// that are already connected joins that arrow.
 	arrows := map[string]*extSysPartDep{}
 
-	// Adds the src->dst dependency to the group of dst's system.
-	// Ignores intra-system dependencies and unselected systems.
-	// Returns true if the dependency was added.
-	addExtDep := func(src, dst catalog.SystemPart, ref *catalog.LabelRef, dir DependencyDir, kind relKind) bool {
-		if dst.GetSystem().Equal(src.GetSystem()) {
-			return false
-		}
+	// Adds the arrow for rel to the group of the other system. Ignores
+	// unselected systems. Returns true if the arrow was added.
+	addExtDep := func(rel repo.ExternalRelationship) bool {
+		src, dst := rel.Part, rel.Other
 		dstSysRef := dst.GetSystem()
 		if !allSelected && !selected[dstSysRef.QName()] {
 			// A selection narrows the view to the systems in it.
@@ -298,14 +278,14 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		}
 
 		dep := &extSysPartDep{
-			source: endpoint(src), target: endpoint(dst), direction: dir,
+			source: endpoint(src), target: endpoint(dst), direction: rel.Dir,
 		}
-		rel := newRelationship(src, dst, ref, dir, kind)
+		dr := newRelationship(src, dst, rel.Ref, rel.Dir, rel.Kind)
 		if existing, ok := arrows[dep.key()]; ok {
-			existing.rels = append(existing.rels, rel)
+			existing.rels = append(existing.rels, dr)
 			return true
 		}
-		dep.rels = []relationship{rel}
+		dep.rels = []relationship{dr}
 		arrows[dep.key()] = dep
 
 		g, ok := extSPDeps[dstSysRef.QName()]
@@ -318,97 +298,17 @@ func (r *render) collectSystemExternal(system *catalog.System, opts *SystemViewO
 		return true
 	}
 
-	// Components
-	for _, c := range system.GetComponents() {
-		comp := r.repo.Component(c)
-		hasEdges := false
-		// Add links to external systems of which the component consumes APIs.
-		for _, ref := range comp.Spec.ConsumesAPIs {
-			ap := r.repo.API(ref.Ref)
-			if addExtDep(comp, ap, ref, DirOutgoing, relUses) {
-				hasEdges = true
-			}
+	// A part gets a box if it has at least one arrow, unless the detail level
+	// leaves out its kind: then endpoint() attributed its arrows to the system.
+	drawn := map[string]bool{}
+	for _, rel := range r.repo.ExternalRelationships(system) {
+		if !addExtDep(rel) {
+			continue
 		}
-		// Add links to APIs of other systems that the component provides.
-		for _, ref := range comp.Spec.ProvidesAPIs {
-			ap := r.repo.API(ref.Ref)
-			if addExtDep(comp, ap, ref, DirOutgoing, relProvides) {
-				hasEdges = true
-			}
-		}
-		// Add links for direct dependencies of the component.
-		for _, ref := range comp.Spec.DependsOn {
-			entity := r.repo.Entity(ref.Ref)
-			if sp, ok := entity.(catalog.SystemPart); ok {
-				if addExtDep(comp, sp, ref, DirOutgoing, relUses) {
-					hasEdges = true
-				}
-			}
-		}
-		// Add links for direct dependents of the component.
-		for _, ref := range comp.GetDependents() {
-			entity := r.repo.Entity(ref.Ref)
-			if sp, ok := entity.(catalog.SystemPart); ok {
-				if addExtDep(comp, sp, ref, DirIncoming, relUses) {
-					hasEdges = true
-				}
-			}
-		}
-		// A part the detail level leaves out gets no box; its relationships were
-		// already attributed to this system by endpoint().
-		if hasEdges && opts.Detail.draws(comp.GetKind()) {
-			m.focalParts = append(m.focalParts, comp)
-		}
-	}
-
-	// APIs
-	for _, a := range system.GetAPIs() {
-		ap := r.repo.API(a)
-		hasEdges := false
-		// Add links for consumers of any API of this system.
-		for _, c := range ap.GetConsumers() {
-			consumer := r.repo.Component(c.Ref)
-			if addExtDep(ap, consumer, c, DirIncoming, relUses) {
-				hasEdges = true
-			}
-		}
-		// Add links for providers of this API in other systems.
-		for _, p := range ap.GetProviders() {
-			provider := r.repo.Component(p.Ref)
-			if addExtDep(ap, provider, p, DirIncoming, relProvides) {
-				hasEdges = true
-			}
-		}
-		if hasEdges && opts.Detail.draws(ap.GetKind()) {
-			m.focalParts = append(m.focalParts, ap)
-		}
-	}
-
-	// Resources
-	for _, res := range system.GetResources() {
-		resource := r.repo.Resource(res)
-		hasEdges := false
-
-		// Add links to external systems that the resource depends on.
-		for _, d := range resource.Spec.DependsOn {
-			entity := r.repo.Entity(d.Ref)
-			if sp, ok := entity.(catalog.SystemPart); ok {
-				if addExtDep(resource, sp, d, DirOutgoing, relUses) {
-					hasEdges = true
-				}
-			}
-		}
-		// Add links for direct dependents of the resource.
-		for _, d := range resource.GetDependents() {
-			entity := r.repo.Entity(d.Ref)
-			if sp, ok := entity.(catalog.SystemPart); ok {
-				if addExtDep(resource, sp, d, DirIncoming, relUses) {
-					hasEdges = true
-				}
-			}
-		}
-		if hasEdges && opts.Detail.draws(resource.GetKind()) {
-			m.focalParts = append(m.focalParts, resource)
+		id := rel.Part.GetRef().String()
+		if !drawn[id] && opts.Detail.draws(rel.Part.GetKind()) {
+			drawn[id] = true
+			m.focalParts = append(m.focalParts, rel.Part)
 		}
 	}
 

@@ -742,3 +742,46 @@ func mustNewEntityFromString(t *testing.T, s string) catalog.Entity {
 	}
 	return ce
 }
+
+// A component that provides an API of another system makes the two systems,
+// and their domains, neighbors. Seen from either end.
+func TestRepository_SurroundingProviders(t *testing.T) {
+	r := NewRepository()
+	owner := &catalog.Ref{Name: "o"}
+	domA := &catalog.Domain{Metadata: &catalog.Metadata{Name: "dom-a"}, Spec: &catalog.DomainSpec{Owner: owner}}
+	domB := &catalog.Domain{Metadata: &catalog.Metadata{Name: "dom-b"}, Spec: &catalog.DomainSpec{Owner: owner}}
+	sysA := &catalog.System{Metadata: &catalog.Metadata{Name: "sys-a"}, Spec: &catalog.SystemSpec{Owner: owner, Domain: domA.GetRef()}}
+	sysB := &catalog.System{Metadata: &catalog.Metadata{Name: "sys-b"}, Spec: &catalog.SystemSpec{Owner: owner, Domain: domB.GetRef()}}
+	api := &catalog.API{Metadata: &catalog.Metadata{Name: "api-b"}, Spec: &catalog.APISpec{System: sysB.GetRef(), Owner: owner, Type: "openapi", Lifecycle: "production"}}
+	comp := &catalog.Component{Metadata: &catalog.Metadata{Name: "comp-a"}, Spec: &catalog.ComponentSpec{
+		System: sysA.GetRef(), Owner: owner, Type: "service", Lifecycle: "production",
+		ProvidesAPIs: []*catalog.LabelRef{{Ref: api.GetRef()}},
+	}}
+	group := &catalog.Group{Metadata: &catalog.Metadata{Name: "o"}, Spec: &catalog.GroupSpec{Type: "team"}}
+	for _, e := range []catalog.Entity{group, domA, domB, sysA, sysB, api, comp} {
+		if err := r.AddEntity(e); err != nil {
+			t.Fatalf("AddEntity(%s): %v", e.GetRef(), err)
+		}
+	}
+	if err := r.Validate(); err != nil {
+		t.Fatalf("Validate(): %v", err)
+	}
+
+	for _, tc := range []struct {
+		sys, dom   *catalog.Ref
+		wantSystem string
+		wantDomain string
+	}{
+		{sysA.GetRef(), domA.GetRef(), "sys-b", "dom-b"},
+		{sysB.GetRef(), domB.GetRef(), "sys-a", "dom-a"},
+	} {
+		systems := r.SurroundingSystems(r.System(tc.sys))
+		if len(systems) != 1 || systems[0].GetMetadata().Name != tc.wantSystem {
+			t.Errorf("SurroundingSystems(%s) = %v, want [%s]", tc.sys, systems, tc.wantSystem)
+		}
+		domains := r.SurroundingDomains(r.Domain(tc.dom))
+		if len(domains) != 1 || domains[0].GetMetadata().Name != tc.wantDomain {
+			t.Errorf("SurroundingDomains(%s) = %v, want [%s]", tc.dom, domains, tc.wantDomain)
+		}
+	}
+}
