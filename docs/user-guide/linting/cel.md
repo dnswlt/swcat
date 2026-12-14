@@ -13,7 +13,7 @@ A linting rule consists of:
 *   **Name:** A unique identifier for the rule (e.g., `has-description`).
 *   **Severity:** How critical the violation is. Can be `error`, `warn`, or `info`.
 *   **Condition:** (Optional) A CEL expression that determines if the rule should be evaluated for a given entity. Use this to restrict rules to specific kinds or lifecycles.
-*   **Check:** The CEL expression that validates the entity. If it returns `false`, the rule is considered violated.
+*   **Check:** The CEL expression that validates the entity. If it returns `false` or fails with an error (such as a missing map key), the rule is violated.
 *   **Message:** The message shown to the user when the rule is violated.
 
 !!! tip
@@ -103,3 +103,33 @@ Unlike the static YAML files, the model seen by the linter includes **inverse re
 *   `GroupSpec`: `children`.
 
 These fields allow you to write powerful rules that enforce architectural standards across your catalog.
+
+## Annotations holding JSON
+
+For annotations that hold JSON (see
+[Structured annotations](../catalog/annotations.md)), `json.valid(s)` checks
+that a value parses and `json.decode(s)` turns it into maps, lists, strings,
+doubles, bools and null. `cel.bind` names a value for reuse, and
+`e.?port.orValue(443)` reads a field that may be missing. The first rule below
+only checks that the value parses, the second also checks its shape:
+
+```yaml
+celRules:
+  - name: environments-valid-json
+    condition: '"deployments.example.com/environments" in metadata.annotations'
+    check: 'json.valid(metadata.annotations["deployments.example.com/environments"])'
+    message: "Environments must be valid JSON."
+
+  - name: environments-shape
+    condition: '"deployments.example.com/environments" in metadata.annotations'
+    check: >
+      cel.bind(v, metadata.annotations["deployments.example.com/environments"],
+        json.valid(v) && cel.bind(envs, json.decode(v),
+          type(envs) == list &&
+          envs.all(e, type(e) == map && has(e.name) && has(e.host))))
+    message: "Environments must be a JSON list of objects with name and host."
+```
+
+Check types before using values: `all` over a map iterates its keys, and
+`has()` on a list is an error. Test fields with `has()`, since reading a missing
+field is an error too.

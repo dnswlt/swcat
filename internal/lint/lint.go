@@ -37,7 +37,7 @@ type Rule struct {
 	Condition string `yaml:"condition,omitempty"`
 
 	// Check is the CEL expression that validates the entity.
-	// If it returns false, the rule is considered violated.
+	// If it returns false or fails with an error, the rule is considered violated.
 	Check string `yaml:"check"`
 
 	// Message is the error message displayed when the check fails.
@@ -252,12 +252,7 @@ type Linter struct {
 // NewLinter creates a new Linter from the given configuration.
 // CEL expressions are compiled once and cached for subsequent evaluations.
 func NewLinter(config *Config) (*Linter, error) {
-	env, err := cel.NewEnv(
-		cel.Types(&catalog_pb.Entity{}),
-		cel.Variable("kind", cel.StringType),
-		cel.Variable("metadata", cel.ObjectType("swcat.catalog.v1.Metadata")),
-		cel.Variable("spec", cel.DynType),
-	)
+	env, err := newCELEnv()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create CEL environment: %v", err)
 	}
@@ -449,23 +444,29 @@ func (l *Linter) shouldEvaluate(condition cel.Program, args map[string]any) bool
 }
 
 func (l *Linter) evaluate(cr compiledRule, args map[string]any) []Finding {
+	severity := cr.rule.Severity
+	if severity == "" {
+		severity = SeverityError
+	}
+
 	out, _, err := cr.check.Eval(args)
 	if err != nil {
-		// Report violation if check evaluation fails (e.g., due to missing field access).
+		// A check that fails to evaluate (a missing map key, JSON that does not
+		// parse) is a violation of the rule, at the rule's severity.
+		msg := fmt.Sprintf("Evaluation error: %v", err)
+		if cr.rule.Message != "" {
+			msg = fmt.Sprintf("%s (evaluation error: %v)", cr.rule.Message, err)
+		}
 		return []Finding{
 			{
 				RuleName: cr.rule.Name,
-				Severity: SeverityError,
-				Message:  fmt.Sprintf("Rule evaluation error: %v", err),
+				Severity: severity,
+				Message:  msg,
 			},
 		}
 	}
 
 	if out.Value() != true {
-		severity := cr.rule.Severity
-		if severity == "" {
-			severity = SeverityError
-		}
 		return []Finding{
 			{
 				RuleName: cr.rule.Name,

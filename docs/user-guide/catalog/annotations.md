@@ -37,11 +37,13 @@ A value is a YAML string. A block scalar (`|`) keeps multi-line JSON readable
 and spares you from escaping quotes. swcat does not check that a value is valid
 JSON when it loads the catalog. What happens to a value that does not parse is
 up to the consumer: custom content, for example, passes the raw string to its
-template, and `json.decode` in a Starlark script fails.
+template, and `json.decode` in a Starlark script fails. To catch such values
+early, write a [CEL lint rule](../linting/cel.md#annotations-holding-json)
+that checks them.
 
 Each annotation should hold one JSON document of a fixed shape, such as a list
 of objects that all have the same fields. Whatever reads the annotation can then
-rely on that shape.
+rely on that shape, and a lint rule can enforce it.
 
 ## Inheritance
 
@@ -65,7 +67,7 @@ what its YAML declares.
 | [Starlark links](../starlark-links.md) | `json.decode` turns the value into lists and dicts, for example to generate a link per environment. |
 | [Annotation link templates](../configuration.md) | Uses the value as a string in a URL or title. |
 | [Search](../query-syntax.md) | `annotation~'...'` matches the raw `key=value` text, including the JSON. |
-| [CEL lint rules](../linting/cel.md) | Sees `metadata.annotations` as strings. Rules can test for a key or match the value as text; they cannot parse JSON. |
+| [CEL lint rules](../linting/cel.md) | `json.valid` and `json.decode` check that the value parses and has the expected shape. |
 
 swcat does not display annotations on entity pages unless custom content is
 configured for them. A few well-known `swcat/` annotations change how an entity

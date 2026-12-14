@@ -8,21 +8,14 @@ import (
 	"testing"
 
 	"github.com/dnswlt/swcat/internal/catalog"
-	catalog_pb "github.com/dnswlt/swcat/internal/catalog/pb"
 	"github.com/google/cel-go/cel"
 	gocmp "github.com/google/go-cmp/cmp"
 )
 
 func TestCELProtoEntityUX(t *testing.T) {
-	env, err := cel.NewEnv(
-		cel.Types(&catalog_pb.Entity{}),
-		cel.Variable("kind", cel.StringType),
-		cel.Variable("metadata", cel.ObjectType("swcat.catalog.v1.Metadata")),
-		// We bind 'spec' as DynType so it can hold any of the *Spec messages.
-		cel.Variable("spec", cel.DynType),
-	)
+	env, err := newCELEnv()
 	if err != nil {
-		t.Fatalf("NewEnv: %v", err)
+		t.Fatalf("newCELEnv: %v", err)
 	}
 
 	// UX: User writes 'spec.type' directly.

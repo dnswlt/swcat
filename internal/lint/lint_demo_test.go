@@ -25,6 +25,10 @@ func TestCELDemo(t *testing.T) {
 			Annotations: map[string]string{
 				"deployment": "kubernetes",
 				"priority":   "100",
+				"example.com/environments": `[
+					{"name": "test", "host": "test.example.com"},
+					{"name": "prod", "host": "example.com", "port": 8443}
+				]`,
 			},
 			Tags: []string{"java", "spring-boot"},
 		},
@@ -73,7 +77,18 @@ func TestCELDemo(t *testing.T) {
 		// Regular expressions
 		`matches(metadata.name, "^\\w+(-\\w+)*$")`,
 		`matches(metadata.name, "-")`, // "matches" is actually a search, not a full match.
-
+		// Annotations holding JSON: json.valid checks that a value parses,
+		// json.decode turns it into lists, maps, strings, doubles, bools and null.
+		`json.valid(metadata.annotations["example.com/environments"])`,
+		// cel.bind names a value, so it is decoded once.
+		// Check the type before iterating: all() over a map iterates its keys.
+		`cel.bind(envs, json.decode(metadata.annotations["example.com/environments"]),
+			type(envs) == list && envs.all(e, type(e) == map && has(e.name) && has(e.host)))`,
+		// A missing field is an error, not false: test with has() or read it as an optional.
+		`json.decode(metadata.annotations["example.com/environments"])
+			.all(e, e.?port.orValue(443) > 0)`,
+		// JSON numbers are doubles, which compare equal to ints.
+		`json.decode(metadata.annotations["example.com/environments"])[1].port == 8443`,
 	}
 
 	// Run each CEL from celExamples as a Rule against a Linter.
