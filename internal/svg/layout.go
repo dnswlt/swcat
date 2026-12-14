@@ -91,8 +91,8 @@ func (r *render) stereotype(e catalog.Entity) (string, bool) {
 
 	var values []string
 	for _, lbl := range r.config.StereotypeLabels {
-		if val, ok := meta.Labels[lbl]; ok {
-			values = append(values, val)
+		if val := meta.Labels[lbl.Label]; val != "" {
+			values = append(values, lbl.Prefix+val)
 		}
 	}
 	if len(values) == 0 {

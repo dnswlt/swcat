@@ -98,3 +98,43 @@ func TestRenderer_nodeLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestRenderer_stereotypeLabels(t *testing.T) {
+	cfg := Config{StereotypeLabels: []StereotypeLabel{
+		{Label: "language"},
+		{Label: "launched-with", Prefix: "since "},
+		{Label: "retired-with", Prefix: "until "},
+	}}
+	testCases := []struct {
+		name   string
+		labels map[string]string
+		want   string
+		wantOK bool
+	}{
+		{"no labels", nil, "", false},
+		{"plain label", map[string]string{"language": "java"}, "java", true},
+		{"prefixes tell values apart",
+			map[string]string{"launched-with": "1.2.3", "retired-with": "2.0.0"},
+			"since 1.2.3, until 2.0.0", true},
+		{"config order, not map order",
+			map[string]string{"retired-with": "2.0.0", "language": "go"},
+			"go, until 2.0.0", true},
+		{"empty value is left out",
+			map[string]string{"language": "go", "launched-with": ""},
+			"go", true},
+		{"only empty values", map[string]string{"retired-with": ""}, "", false},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &render{Renderer: &Renderer{config: cfg}}
+			e := &catalog.Component{
+				Metadata: &catalog.Metadata{Name: "c", Labels: tc.labels},
+				Spec:     &catalog.ComponentSpec{System: &catalog.Ref{Name: "s"}},
+			}
+			got, ok := r.stereotype(e)
+			if got != tc.want || ok != tc.wantOK {
+				t.Errorf("stereotype() = (%q, %v), want (%q, %v)", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}

@@ -17,7 +17,7 @@ type NodeColorsConfig struct {
 
 type Config struct {
 	// Labels whose values should be displayed as <<stereotypes>> in node labels.
-	StereotypeLabels []string `yaml:"stereotypeLabels"`
+	StereotypeLabels []StereotypeLabel `yaml:"stereotypeLabels"`
 	// Maps label keys and label values to node colors.
 	// Can be used to override the default node colors per label value.
 	NodeColors NodeColorsConfig `yaml:"nodeColors"`
@@ -46,6 +46,35 @@ func (c *Config) ApplyDefaults() {
 	if c.CompactEdgeMinLen == 0 {
 		c.CompactEdgeMinLen = 1
 	}
+}
+
+// StereotypeLabel names a label whose value is shown as a «stereotype».
+// In YAML it is either the label key alone or a mapping with a prefix, which
+// tells apart labels with similar values (two versions, say) without spelling
+// out their keys.
+type StereotypeLabel struct {
+	Label  string `yaml:"label"`
+	Prefix string `yaml:"prefix"`
+}
+
+func (s *StereotypeLabel) UnmarshalYAML(value *yaml.Node) error {
+	var lbl StereotypeLabel
+	switch value.Kind {
+	case yaml.ScalarNode:
+		lbl.Label = value.Value
+	case yaml.MappingNode:
+		type plain StereotypeLabel // without this method, to decode the fields
+		if err := value.Decode((*plain)(&lbl)); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("line %d: stereotype label must be a label key or a mapping", value.Line)
+	}
+	if lbl.Label == "" {
+		return fmt.Errorf("line %d: stereotype label has no label key", value.Line)
+	}
+	*s = lbl
+	return nil
 }
 
 var (

@@ -76,7 +76,12 @@ configurations should use `starlarkLinks` and application-specific annotations.
 The `svg` section allows you to customize the appearance of the generated SVG diagrams.
 
 * `stereotypeLabels`: A list of labels whose values should be displayed as
-    &laquo;stereotypes&raquo; in node labels.
+    &laquo;stereotypes&raquo; in node labels, in the order listed and
+    separated by commas. An entry is either a label key or a mapping with
+    * `label`: the label key, and
+    * `prefix` (optional): text shown before the value, e.g. `"since "`.
+      Use it to tell apart labels with similar values without showing their
+      (long) keys.
 * `nodeColors`: Allows you to override the default node colors based on labels
      or types.
     * `labels`: Maps label keys and values to specific colors.
@@ -117,9 +122,15 @@ ui:
     - title: "Support Channel"
       url: "https://slack.com/app_redirect?channel=swcat-support"
 svg:
-  # Show the (programming) language label as a <<stereotype>> on nodes.
+  # Show the (programming) language label as a <<stereotype>> on nodes,
+  # followed by the versions an entity was launched and retired with,
+  # e.g. <<java, since 1.2.3, until 2.0.0>>.
   stereotypeLabels:
     - foobar.dev/language
+    - label: foobar.dev/launched-with
+      prefix: "since "
+    - label: foobar.dev/retired-with
+      prefix: "until "
   # Highlight nodes with a certain status in different fill colors.
   nodeColors:
     labels:
