@@ -7,6 +7,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-19
+
 ### Added
 
 - Per-revision `lint.yml`: when serving a git repository, `lint.yml` (`celRules`,
@@ -19,11 +21,19 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   `false` for `-git-url`. In lenient mode, non-fatal enrichment failures
   (custom-content templates, generated links, and `lint.yml` parse/compile
   errors) are skipped locally and shown in a warning popover in the footer.
+- CEL lint rules can parse JSON annotations with `json.valid` and `json.decode`,
+  alongside `cel.bind` and optional field access (`e.?field`).
+- `svg.stereotypeLabels` entries can now be mappings with a `prefix` (such as
+  `since ` or `until `) to distinguish labels with similar values in diagram
+  stereotypes.
 
 ### Changed
 
 - Link checks (`SCAN_LINK_CHECK` / Link Check card on `/lint`) no longer require
   a `lint.yml`; configuring a link fetcher (such as `-bitbucket-url`) is enough.
+- CEL checks that fail with an evaluation error now report at the rule's own
+  severity and include its message, rather than always reporting as `error` with
+  only the error text.
 
 ### Deprecated
 
@@ -31,6 +41,14 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   deprecated. When `scans.yml` is absent, `swcat` still falls back to reading
   them from the default ref's `lint.yml` with a deprecation warning; move them
   to `scans.yml`.
+
+### Fixed
+
+- Entity create, update, and delete handlers now validate under the write lock
+  and persist to the store before updating the in-memory cache, so a write
+  failure cannot leave unpersisted edits visible in the UI.
+- Empty or comment-only `swcat.yml`, `lint.yml`, and `scans.yml` files now load
+  cleanly instead of failing with `EOF`.
 
 ## [0.20.1] - 2026-12-13
 
@@ -241,7 +259,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   the importer.
 - Diagrams with system boundaries lay out the same way on every render.
 
-[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/dnswlt/swcat/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/dnswlt/swcat/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/dnswlt/swcat/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/dnswlt/swcat/compare/v0.18.3...v0.19.0
