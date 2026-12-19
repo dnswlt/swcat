@@ -145,7 +145,12 @@ func refsToPB(refs []*catalog.Ref) []*catalog_pb.Ref {
 // broken regex or an unknown attribute. parseFindingsRequest has already
 // rejected syntax errors, but only the finder knows its providers' attributes.
 func (s *Server) lintSection(data *storeData, opts *catalog_pb.LintOptions) (*catalog_pb.LintFindings, error) {
-	if s.linter == nil {
+	if data.lint.linter == nil {
+		if data.lint.loadErr != "" {
+			return &catalog_pb.LintFindings{
+				Status: scanStatusToPB(scanFailed("%s", data.lint.loadErr)),
+			}, nil
+		}
 		return &catalog_pb.LintFindings{
 			Status: scanStatusToPB(scanNotConfigured("no linter is configured for this catalog")),
 		}, nil
@@ -156,7 +161,11 @@ func (s *Server) lintSection(data *storeData, opts *catalog_pb.LintOptions) (*ca
 	if err != nil {
 		return nil, fmt.Errorf("invalid 'lint.query': %v", err)
 	}
-	out := &catalog_pb.LintFindings{Status: scanStatusToPB(scanSucceeded())}
+	outcome := scanSucceeded()
+	if reasons := data.lint.incompleteReasons(); len(reasons) > 0 {
+		outcome = scanFailed("%s", strings.Join(reasons, "; "))
+	}
+	out := &catalog_pb.LintFindings{Status: scanStatusToPB(outcome)}
 	for _, e := range entities {
 		ref := catalog.RefToPB(e.GetRef())
 		for _, f := range s.getFindings(data, e) {

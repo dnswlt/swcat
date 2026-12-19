@@ -139,7 +139,6 @@ func TestMatchBitbucketFilesByLinks_BinarySearchBug(t *testing.T) {
 }
 
 func TestMatchBitbucketFiles(t *testing.T) {
-	l := &Linter{}
 	entities := []catalog.Entity{
 		&catalog.Component{
 			Metadata: &catalog.Metadata{
@@ -176,7 +175,8 @@ func TestMatchBitbucketFiles(t *testing.T) {
 		{ProjectKey: "P2", RepoSlug: "R2", Path: "file.go"},            // Should match nothing
 	}
 
-	scanResults := l.MatchBitbucketFiles(results, entities)
+	s := &Scanner{}
+	scanResults := s.MatchBitbucketFiles(results, entities)
 
 	wants := []string{"comp-root", "comp-sub1", "comp-sub1-deep", "comp-root", "comp-root", ""}
 	if len(scanResults) != len(wants) {
@@ -194,13 +194,13 @@ func TestMatchBitbucketFiles(t *testing.T) {
 	}
 }
 
-func newBitbucketLinter(t *testing.T, cfg BitbucketConfig) *Linter {
+func newBitbucketScanner(t *testing.T, cfg BitbucketConfig) *Scanner {
 	t.Helper()
-	l, err := NewLinter(&Config{Bitbucket: cfg})
+	s, err := NewScanner(&ScanConfig{Bitbucket: cfg})
 	if err != nil {
-		t.Fatalf("NewLinter: %v", err)
+		t.Fatalf("NewScanner: %v", err)
 	}
-	return l
+	return s
 }
 
 func TestFindBitbucketFiles_PathQuery(t *testing.T) {
@@ -217,12 +217,12 @@ func TestFindBitbucketFiles_PathQuery(t *testing.T) {
 			// repo-b does not have the file
 		},
 	}
-	l := newBitbucketLinter(t, BitbucketConfig{
+	s := newBitbucketScanner(t, BitbucketConfig{
 		Projects: []string{"PROJ"},
 		Queries:  []BitbucketPathQuery{{Path: "catalog.yaml"}},
 	})
 
-	got, err := l.FindBitbucketFiles(context.Background(), searcher, false, 4)
+	got, err := s.FindBitbucketFiles(context.Background(), searcher, false, 4)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -248,12 +248,12 @@ func TestFindBitbucketFiles_PathRegexQuery(t *testing.T) {
 			},
 		},
 	}
-	l := newBitbucketLinter(t, BitbucketConfig{
+	s := newBitbucketScanner(t, BitbucketConfig{
 		Projects: []string{"PROJ"},
 		Queries:  []BitbucketPathQuery{{PathRegex: `^svc-.*/asyncapi\.yaml$`, Repositories: []string{"monorepo"}}},
 	})
 
-	got, err := l.FindBitbucketFiles(context.Background(), searcher, false, 4)
+	got, err := s.FindBitbucketFiles(context.Background(), searcher, false, 4)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -288,13 +288,13 @@ func TestFindBitbucketFiles_RepoExclusion(t *testing.T) {
 			"PROJ/also-skip": {"catalog.yaml"},
 		},
 	}
-	l := newBitbucketLinter(t, BitbucketConfig{
+	s := newBitbucketScanner(t, BitbucketConfig{
 		Projects:      []string{"PROJ"},
 		ExcludedRepos: []string{"skip-.*", "also-skip"},
 		Queries:       []BitbucketPathQuery{{Path: "catalog.yaml"}},
 	})
 
-	got, err := l.FindBitbucketFiles(context.Background(), searcher, false, 4)
+	got, err := s.FindBitbucketFiles(context.Background(), searcher, false, 4)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -313,19 +313,19 @@ func TestFindBitbucketFiles_CacheHit(t *testing.T) {
 			"PROJ/repo-a": {"catalog.yaml"},
 		},
 	}
-	l := newBitbucketLinter(t, BitbucketConfig{
+	s := newBitbucketScanner(t, BitbucketConfig{
 		Projects: []string{"PROJ"},
 		Queries:  []BitbucketPathQuery{{Path: "catalog.yaml"}},
 	})
 
 	// First call populates the cache.
-	if _, err := l.FindBitbucketFiles(context.Background(), searcher, false, 4); err != nil {
+	if _, err := s.FindBitbucketFiles(context.Background(), searcher, false, 4); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	callsAfterFirst := searcher.listCalls
 
 	// Second call with useCache=true must not call ListRepositories again.
-	if _, err := l.FindBitbucketFiles(context.Background(), searcher, true, 4); err != nil {
+	if _, err := s.FindBitbucketFiles(context.Background(), searcher, true, 4); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if searcher.listCalls != callsAfterFirst {

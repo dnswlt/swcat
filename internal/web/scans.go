@@ -63,21 +63,25 @@ func scanFailed(format string, args ...any) scanOutcome {
 // spelling out the condition, so a new prerequisite is added in one place.
 
 func (s *Server) kubeScanEnabled() bool {
-	return s.kubeClient != nil && s.linter != nil && s.linter.Kube().Enabled
+	return s.kubeClient != nil && s.scanner != nil && s.scanner.Kube().Enabled
 }
 
 func (s *Server) prometheusScanEnabled() bool {
-	return s.promClient != nil && s.linter != nil && s.linter.Prometheus().Enabled
+	return s.promClient != nil && s.scanner != nil && s.scanner.Prometheus().Enabled
 }
 
 func (s *Server) bitbucketScanEnabled() bool {
-	return s.bbClient != nil && s.linter != nil && s.linter.Bitbucket().Enabled
+	return s.bbClient != nil && s.scanner != nil && s.scanner.Bitbucket().Enabled
 }
 
-// linkCheckEnabled reports whether links can be checked, which needs a linter
-// and at least one fetcher to do the fetching.
+// linkCheckEnabled reports whether links can be checked, which only needs at
+// least one link fetcher configured.
 func (s *Server) linkCheckEnabled() bool {
-	return s.linter != nil && len(s.linkFetchers().Names()) > 0
+	return len(s.linkFetchers().Names()) > 0
+}
+
+func (s *Server) hasAnyScanEnabled() bool {
+	return s.kubeScanEnabled() || s.prometheusScanEnabled() || s.bitbucketScanEnabled() || s.linkCheckEnabled()
 }
 
 func (s *Server) linkFetchers() lint.LinkFetchers {
@@ -120,7 +124,7 @@ func (s *Server) scanKubeWorkloads(ctx context.Context, data *storeData, untrack
 
 	out := kubeWorkloadScan{Outcome: scanSucceeded()}
 	for _, w := range all {
-		if s.linter.IsExcludedKubeWorkload(w.Name) {
+		if s.scanner.IsExcludedKubeWorkload(w.Name) {
 			continue
 		}
 		matched := matcher.match(w.Name)
@@ -165,14 +169,14 @@ func (s *Server) scanPrometheusWorkloads(ctx context.Context, data *storeData, u
 	defer cancel()
 
 	// Workloads excluded by configuration are dropped inside the scan itself.
-	all, err := s.linter.ScanPrometheusWorkloads(ctx, s.promClient)
+	all, err := s.scanner.ScanPrometheusWorkloads(ctx, s.promClient)
 	if err != nil {
 		log.Printf("Error scanning prometheus workloads: %v", err)
 		return promWorkloadScan{Outcome: scanFailed("Error scanning prometheus workloads: %v", err)}
 	}
 
 	annotationKey := catalog.AnnotKubeName
-	if a := s.linter.Prometheus().WorkloadNameAnnotation; a != "" {
+	if a := s.scanner.Prometheus().WorkloadNameAnnotation; a != "" {
 		annotationKey = a
 	}
 	matcher := newWorkloadMatcher(data, annotationKey)
@@ -255,7 +259,7 @@ func (s *Server) scanBitbucketFiles(ctx context.Context, data *storeData, untrac
 
 	useCache := !refresh
 	log.Printf("Looking for files in Bitbucket (useCache=%v)", useCache)
-	files, err := s.linter.FindBitbucketFiles(ctx, s.bbClient, useCache, bitbucketConcurrency)
+	files, err := s.scanner.FindBitbucketFiles(ctx, s.bbClient, useCache, bitbucketConcurrency)
 	if err != nil {
 		log.Printf("Error scanning Bitbucket files: %v", err)
 		return bitbucketFileScan{Outcome: scanFailed("Error scanning Bitbucket files: %v", err)}
@@ -263,7 +267,7 @@ func (s *Server) scanBitbucketFiles(ctx context.Context, data *storeData, untrac
 	log.Printf("Found %d files. Matching files against entity URLs.", len(files))
 
 	entities, _ := data.finder.FindEntities(data.repo, "") // An empty query cannot fail.
-	results := s.linter.MatchBitbucketFiles(files, entities)
+	results := s.scanner.MatchBitbucketFiles(files, entities)
 	if untrackedOnly {
 		results = slices.DeleteFunc(results, func(r lint.BitbucketScanResult) bool {
 			return r.Entity != nil
@@ -301,9 +305,6 @@ type linkCheckScan struct {
 }
 
 func (s *Server) scanLinks(ctx context.Context, data *storeData, brokenOnly bool) linkCheckScan {
-	if s.linter == nil {
-		return linkCheckScan{Outcome: scanNotConfigured("Linter not configured")}
-	}
 	if !s.linkCheckEnabled() {
 		return linkCheckScan{Outcome: scanNotConfigured("No link fetchers configured")}
 	}
@@ -313,7 +314,7 @@ func (s *Server) scanLinks(ctx context.Context, data *storeData, brokenOnly bool
 
 	entities, _ := data.finder.FindEntities(data.repo, "") // An empty query cannot fail.
 	out := linkCheckScan{Outcome: scanSucceeded()}
-	for _, c := range s.linter.ScanLinks(ctx, s.linkFetchers(), entities, bitbucketConcurrency) {
+	for _, c := range lint.ScanLinks(ctx, s.linkFetchers(), entities, bitbucketConcurrency) {
 		status, reason := linkCheckOutcome(c.Result)
 		// "Broken only" hides everything except confirmed-broken links.
 		if brokenOnly && status != "broken" {

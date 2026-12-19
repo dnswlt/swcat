@@ -387,21 +387,11 @@ func TestDetail_LintFindings(t *testing.T) {
 	testDataDir := "../../testdata/linting"
 	st := store.NewDiskStore(testDataDir)
 
-	// Initialize linter
-	lintCfg, err := lint.ReadConfig(filepath.Join(testDataDir, "lint.yml"))
-	if err != nil {
-		t.Fatalf("failed to load lint config: %v", err)
-	}
-	linter, err := lint.NewLinter(lintCfg)
-	if err != nil {
-		t.Fatalf("failed to create linter: %v", err)
-	}
-
 	s, err := NewServer(ServerOptions{
 		Addr:    "127.0.0.1:0",
 		BaseDir: "../..",
 		DotPath: "dot",
-	}, st, WithLinter(linter))
+	}, st)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -1177,7 +1167,7 @@ func TestLintQuery_ResolvesGraphChecks(t *testing.T) {
 		Addr:    "127.0.0.1:0",
 		BaseDir: "../..",
 		DotPath: "dot",
-	}, st, WithLinter(linter))
+	}, st)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -1186,6 +1176,8 @@ func TestLintQuery_ResolvesGraphChecks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadStoreData: %v", err)
 	}
+	data.lint = lintState{linter: linter}
+	data.findingsCache.Purge()
 
 	// Give a component an observed dependency that its spec does not declare,
 	// which is exactly what the dependency-candidate check reports.

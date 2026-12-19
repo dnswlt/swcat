@@ -69,7 +69,7 @@ type EntityLinkCheck struct {
 
 // ValidateLink checks a single link against the configured fetchers.
 // It returns LinkCheckSkipped if no fetcher claimed the URL.
-func (l *Linter) ValidateLink(ctx context.Context, f LinkFetchers, link *catalog.Link) LinkCheckResult {
+func ValidateLink(ctx context.Context, f LinkFetchers, link *catalog.Link) LinkCheckResult {
 	if link == nil || link.URL == "" {
 		return LinkCheckResult{Status: LinkCheckSkipped, Reason: "empty URL"}
 	}
@@ -164,7 +164,7 @@ func parseBitbucketURLPath(p string) (projectKey, repoSlug, path string, ok bool
 // `concurrency` checks in flight. Links for which no fetcher can be used
 // (LinkCheckSkipped) are omitted from the result. Concurrency is clamped to
 // at least 1.
-func (l *Linter) ScanLinks(ctx context.Context, f LinkFetchers, entities []catalog.Entity, concurrency int) []EntityLinkCheck {
+func ScanLinks(ctx context.Context, f LinkFetchers, entities []catalog.Entity, concurrency int) []EntityLinkCheck {
 	if concurrency < 1 {
 		concurrency = 1
 	}
@@ -189,7 +189,7 @@ func (l *Linter) ScanLinks(ctx context.Context, f LinkFetchers, entities []catal
 		go func(i int, j job) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			results[i] = l.ValidateLink(ctx, f, j.link)
+			results[i] = ValidateLink(ctx, f, j.link)
 		}(i, j)
 	}
 	wg.Wait()

@@ -4,6 +4,8 @@ As a software catalog grows, it becomes increasingly important to maintain a hig
 
 The `swcat` linter helps you maintain a clean and consistent catalog by automatically checking your entities and identifying gaps between your catalog and reality.
 
+Entity rules and dashboard grouping (`celRules`, `checkStatus`, `checkDependencyCandidates`, `reportedGroups`) live in `lint.yml` and are read **per revision** when serving a git repository, so each branch or tag is linted by its own rules. Live-system scan settings (`kube`, `prometheus`, `bitbucket`) live in `scans.yml` and are read once at startup from the default ref.
+
 ## Available Linting Features
 
 `swcat` provides these ways to lint your catalog:

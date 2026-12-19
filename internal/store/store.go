@@ -20,6 +20,7 @@ const (
 	ConfigFile   = "swcat.yml"
 	PluginsFile  = "plugins.yml"
 	LintFile     = "lint.yml"
+	ScansFile    = "scans.yml"
 	KubeFile     = "kube.yml"
 )
 

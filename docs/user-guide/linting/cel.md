@@ -21,7 +21,7 @@ A linting rule consists of:
 
 ## Configuration
 
-Linter rules are configured in a `lint.yml` file located in your data root directory.
+Linter rules and `reportedGroups` are configured in a `lint.yml` file located in your data root directory. When serving a git repository, `lint.yml` is read per revision (branch or tag), so each ref is linted by its own rules and reloaded on catalog refresh without restarting the server.
 
 The file has the following sections:
 

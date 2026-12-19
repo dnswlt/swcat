@@ -208,22 +208,68 @@ func createKubeClient(source store.Source, opts *Options) (kube.Client, error) {
 	return client, nil
 }
 
-func createLinter(source store.Source) (*lint.Linter, error) {
+func createScanner(source store.Source, strict bool) (*lint.Scanner, error) {
 	st, err := source.Store("")
 	if err != nil {
 		return nil, fmt.Errorf("could not get default store: %w", err)
 	}
+
+	scansYaml, err := st.ReadFile(store.ScansFile)
+	if err == nil {
+		cfg, err := lint.ParseScanConfig(scansYaml)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse %s: %w", store.ScansFile, err)
+		}
+		scanner, err := lint.NewScanner(cfg)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s: %w", store.ScansFile, err)
+		}
+		if lintYaml, lerr := st.ReadFile(store.LintFile); lerr == nil {
+			if _, hasKeys, _ := lint.ParseScanConfigLenient(lintYaml); hasKeys {
+				log.Printf("Warning: scan settings in %s are ignored because %s is present", store.LintFile, store.ScansFile)
+			}
+		}
+		return scanner, nil
+	}
+	if !errors.Is(err, iofs.ErrNotExist) {
+		return nil, fmt.Errorf("failed to read %s: %w", store.ScansFile, err)
+	}
+
+	scanner, err := createLegacyScanner(st)
+	if err != nil {
+		if strict {
+			return nil, err
+		}
+		log.Printf("Warning: %v (scans disabled)", err)
+		return nil, nil
+	}
+	return scanner, nil
+}
+
+// createLegacyScanner loads deprecated scan settings from lint.yml when
+// scans.yml is absent. Returns (nil, nil) if lint.yml is missing or has no
+// scan keys.
+func createLegacyScanner(st store.Store) (*lint.Scanner, error) {
 	lintYaml, err := st.ReadFile(store.LintFile)
 	if errors.Is(err, iofs.ErrNotExist) {
 		return nil, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("failed to load lint config: %w", err)
 	}
-	lintCfg, err := lint.ParseConfig(lintYaml)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to read legacy scan config from %s: %w", store.LintFile, err)
 	}
-	return lint.NewLinter(lintCfg)
+	cfg, hasScanKeys, err := lint.ParseScanConfigLenient(lintYaml)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse legacy scan config from %s: %w", store.LintFile, err)
+	}
+	if !hasScanKeys {
+		return nil, nil
+	}
+	scanner, err := lint.NewScanner(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("invalid legacy scan config in %s: %w", store.LintFile, err)
+	}
+	log.Printf("Warning: scan settings in %s are deprecated; move them to %s", store.LintFile, store.ScansFile)
+	return scanner, nil
 }
 
 func createPrometheusClient(opts *Options) prometheus.Querier {
@@ -370,12 +416,13 @@ func main() {
 		log.Fatalf("Neither -root-dir nor -git-url specified")
 	}
 
-	// Load optional linter
-	linter, err := createLinter(source)
+	// Load optional server-wide scanner configuration (scans.yml with lint.yml fallback).
+	scanner, err := createScanner(source, opts.Strict)
 	if err != nil {
-		log.Fatalf("Failed to create linter: %v", err)
-	} else if linter != nil {
-		log.Printf("Linter initialized from %s with %d rules", store.LintFile, linter.NumRules())
+		log.Fatalf("Failed to create scanner: %v", err)
+	} else if scanner != nil {
+		log.Printf("Scanner initialized (kube=%v, prometheus=%v, bitbucket=%v)",
+			scanner.Kube().Enabled, scanner.Prometheus().Enabled, scanner.Bitbucket().Enabled)
 	}
 
 	var commentsStore comments.Store
@@ -465,7 +512,7 @@ func main() {
 			DocumentsDir:    opts.DocumentsDir,
 		},
 		source,
-		web.WithLinter(linter),
+		web.WithScanner(scanner),
 		web.WithPluginRegistry(pluginRegistry),
 		web.WithCommentsStore(commentsStore),
 		web.WithKubeClient(kubeClient),

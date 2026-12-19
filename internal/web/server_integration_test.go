@@ -23,7 +23,6 @@ import (
 	catalog_pb "github.com/dnswlt/swcat/internal/catalog/pb"
 	"github.com/dnswlt/swcat/internal/database"
 	"github.com/dnswlt/swcat/internal/jfrog"
-	"github.com/dnswlt/swcat/internal/lint"
 	"github.com/dnswlt/swcat/internal/plugins"
 	"github.com/dnswlt/swcat/internal/store"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -88,19 +87,6 @@ func setupIntegrationServer(t *testing.T) (*httptest.Server, *Server) {
 		t.Fatalf("Failed to create plugin registry: %v", err)
 	}
 
-	// Load linter
-	lintConfigPath := filepath.Join(exampleDir, store.LintFile)
-	var linter *lint.Linter
-	lintCfg, err := lint.ReadConfig(lintConfigPath)
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatalf("Failed to read lint config from %s: %v", lintConfigPath, err)
-	} else if lintCfg != nil {
-		linter, err = lint.NewLinter(lintCfg)
-		if err != nil {
-			t.Fatalf("Failed to create linter: %v", err)
-		}
-	}
-
 	opts := ServerOptions{
 		Addr:         "localhost:0", // Random port
 		BaseDir:      projectRoot,   // Use templates/static from source
@@ -121,7 +107,7 @@ func setupIntegrationServer(t *testing.T) (*httptest.Server, *Server) {
 		t.Fatalf("Failed to create database tables: %v", err)
 	}
 
-	server, err := NewServer(opts, st, WithLinter(linter), WithPluginRegistry(pluginRegistry), WithDatabase(db))
+	server, err := NewServer(opts, st, WithPluginRegistry(pluginRegistry), WithDatabase(db))
 	if err != nil {
 		t.Fatalf("Failed to create server: %v", err)
 	}

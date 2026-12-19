@@ -92,17 +92,17 @@ func sortedEntityLinks(entities []catalog.Entity) []entityLink {
 // If useCache is true and a cached result exists for the same Bitbucket base URL, it is
 // returned immediately without hitting the API. concurrency controls how many repos
 // are scanned in parallel; it is clamped to at least 1.
-func (l *Linter) FindBitbucketFiles(ctx context.Context, bbClient bitbucket.Searcher, useCache bool, concurrency int) ([]BitbucketFile, error) {
+func (s *Scanner) FindBitbucketFiles(ctx context.Context, bbClient bitbucket.Searcher, useCache bool, concurrency int) ([]BitbucketFile, error) {
 	if useCache {
-		if files, ok := l.bbCache.get(bbClient.BaseURL()); ok {
+		if files, ok := s.bbCache.get(bbClient.BaseURL()); ok {
 			log.Printf("FindBitbucketFiles: returning %d cached files", len(files))
 			return files, nil
 		}
 	}
-	config := l.Bitbucket()
+	config := s.Bitbucket()
 	var allRepos []bitbucket.Repository
-	excludeREs := make([]*regexp.Regexp, 0, len(l.config.Bitbucket.ExcludedRepos))
-	for _, pattern := range l.config.Bitbucket.ExcludedRepos {
+	excludeREs := make([]*regexp.Regexp, 0, len(s.config.Bitbucket.ExcludedRepos))
+	for _, pattern := range s.config.Bitbucket.ExcludedRepos {
 		r, err := regexp.Compile(`^(?:` + pattern + `)$`)
 		if err != nil {
 			// Shouldn't happen, we validate regexps when reading the config
@@ -151,7 +151,7 @@ func (l *Linter) FindBitbucketFiles(ctx context.Context, bbClient bitbucket.Sear
 		go func(i int, repo bitbucket.Repository) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			files, repoErrs := l.findFilesInRepo(ctx, bbClient, repo, config.Queries)
+			files, repoErrs := s.findFilesInRepo(ctx, bbClient, repo, config.Queries)
 			results[i] = repoResult{files: files, errs: repoErrs}
 		}(i, repo)
 	}
@@ -164,14 +164,14 @@ func (l *Linter) FindBitbucketFiles(ctx context.Context, bbClient bitbucket.Sear
 	}
 
 	if len(errs) == 0 {
-		l.bbCache.set(bbClient.BaseURL(), allFiles)
+		s.bbCache.set(bbClient.BaseURL(), allFiles)
 	}
 	return allFiles, errors.Join(errs...)
 }
 
 // findFilesInRepo runs all applicable queries against a single repository and
 // returns the matching files together with any non-fatal errors encountered.
-func (l *Linter) findFilesInRepo(ctx context.Context, bbClient bitbucket.Searcher, repo bitbucket.Repository, queries []BitbucketPathQuery) ([]BitbucketFile, []error) {
+func (s *Scanner) findFilesInRepo(ctx context.Context, bbClient bitbucket.Searcher, repo bitbucket.Repository, queries []BitbucketPathQuery) ([]BitbucketFile, []error) {
 	var files []BitbucketFile
 	var errs []error
 	nQueries := 0
@@ -229,7 +229,7 @@ func (l *Linter) findFilesInRepo(ctx context.Context, bbClient bitbucket.Searche
 //
 // For each query, entities' metadata links with type "code" or "bitbucket"
 // are matched against the search results' URLs.
-func (l *Linter) MatchBitbucketFiles(files []BitbucketFile, entities []catalog.Entity) []BitbucketScanResult {
+func (s *Scanner) MatchBitbucketFiles(files []BitbucketFile, entities []catalog.Entity) []BitbucketScanResult {
 	links := sortedEntityLinks(entities)
 	log.Printf("Found %d entities with code/bitbucket links for matching", len(links))
 

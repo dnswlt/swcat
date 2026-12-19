@@ -7,6 +7,31 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+### Added
+
+- Per-revision `lint.yml`: when serving a git repository, `lint.yml` (`celRules`,
+  `checkStatus`, `checkDependencyCandidates`, `reportedGroups`) is now loaded per
+  ref and reloaded on catalog refresh, so each branch, tag, or edit session is
+  linted by its own rules.
+- `scans.yml` for server-wide live-system scan settings (`kube`, `prometheus`,
+  `bitbucket`), read once at startup from the default ref.
+- `-strict` (`SWCAT_STRICT`) flag defaulting to `true` for `-root-dir` and
+  `false` for `-git-url`. In lenient mode, non-fatal enrichment failures
+  (custom-content templates, generated links, and `lint.yml` parse/compile
+  errors) are skipped locally and shown in a warning popover in the footer.
+
+### Changed
+
+- Link checks (`SCAN_LINK_CHECK` / Link Check card on `/lint`) no longer require
+  a `lint.yml`; configuring a link fetcher (such as `-bitbucket-url`) is enough.
+
+### Deprecated
+
+- Placing `kube`, `prometheus`, or `bitbucket` scan settings in `lint.yml` is
+  deprecated. When `scans.yml` is absent, `swcat` still falls back to reading
+  them from the default ref's `lint.yml` with a deprecation warning; move them
+  to `scans.yml`.
+
 ## [0.20.1] - 2026-12-13
 
 ### Security

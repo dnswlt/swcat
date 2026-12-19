@@ -108,6 +108,7 @@ type storeData struct {
 	ref           string
 	repo          *repo.Repository
 	config        *config.Bundle
+	lint          lintState
 	svgCache      *lru.Cache[string, *svg.Result]
 	findingsCache *lru.Cache[string, []lint.Finding]
 	// finder searches repo. It lives here rather than on Server because its
@@ -148,9 +149,8 @@ type Server struct {
 	// If set, plugins are available to update entity annotations.
 	pluginRegistry *plugins.Registry
 
-	// The optional linter.
-	// If set, all entities will be linted using this global linter.
-	linter *lint.Linter
+	// The optional server-wide scanner (from scans.yml or legacy lint.yml fallback).
+	scanner *lint.Scanner
 
 	// An optional comments store.
 	commentsStore comments.Store
@@ -185,10 +185,10 @@ func WithDatabase(db *sql.DB) ServerOption {
 	}
 }
 
-// WithLinter configures the server to use the given linter.
-func WithLinter(linter *lint.Linter) ServerOption {
+// WithScanner configures the server to use the given server-wide scanner.
+func WithScanner(scanner *lint.Scanner) ServerOption {
 	return func(s *Server) {
-		s.linter = linter
+		s.scanner = scanner
 	}
 }
 
@@ -267,7 +267,7 @@ func NewServer(opts ServerOptions, source store.Source, serverOpts ...ServerOpti
 	return s, nil
 }
 
-// warnings returns all non-fatal config and link generation warnings for this ref.
+// warnings returns all non-fatal config, link generation, and lint warnings for this ref.
 func (s *storeData) warnings() []string {
 	if s == nil {
 		return nil
@@ -279,12 +279,15 @@ func (s *storeData) warnings() []string {
 	if s.repo != nil {
 		linkWarnings = s.repo.LinkWarnings()
 	}
-	if len(cfgWarnings) == 0 && len(linkWarnings) == 0 {
+	lintWarnings := s.lint.warnings()
+	total := len(cfgWarnings) + len(linkWarnings) + len(lintWarnings)
+	if total == 0 {
 		return nil
 	}
-	out := make([]string, 0, len(cfgWarnings)+len(linkWarnings))
+	out := make([]string, 0, total)
 	out = append(out, cfgWarnings...)
 	out = append(out, linkWarnings...)
+	out = append(out, lintWarnings...)
 	return out
 }
 
@@ -308,20 +311,6 @@ func refsKey(refs []*catalog.Ref) string {
 
 func (s *Server) commentsEnabled() bool {
 	return s.commentsStore != nil
-}
-
-func (s *Server) getFindings(data *storeData, e catalog.Entity) []lint.Finding {
-	if s.linter == nil {
-		return nil
-	}
-	ref := e.GetRef().String()
-	if findings, ok := data.findingsCache.Get(ref); ok {
-		return findings
-	}
-
-	findings := s.linter.LintWithResolver(e, data.repo)
-	data.findingsCache.Add(ref, findings)
-	return findings
 }
 
 // loadStoreData retrieves the storeData for ref from the cache, if present,
@@ -365,7 +354,7 @@ func (s *Server) loadStoreData(ref string) (*storeData, error) {
 		return nil, err
 	}
 
-	data := s.newStoreData(ref, cfg, repoInstance)
+	data := s.newStoreData(ref, cfg, repoInstance, loadLinter(st))
 	if warnings := data.warnings(); len(warnings) > 0 {
 		if s.opts.Strict {
 			return nil, fmt.Errorf("catalog for ref %q has %d warning(s): %s",
@@ -382,7 +371,7 @@ func (s *Server) loadStoreData(ref string) (*storeData, error) {
 
 // newStoreData creates the per-ref data derived from repository: the SVG and
 // lint findings caches, and the Finder that searches it.
-func (s *Server) newStoreData(ref string, cfg *config.Bundle, repository *repo.Repository) *storeData {
+func (s *Server) newStoreData(ref string, cfg *config.Bundle, repository *repo.Repository, ls lintState) *storeData {
 	svgCache, err := lru.New[string, *svg.Result](s.opts.SVGCacheSize)
 	if err != nil {
 		panic(fmt.Sprintf("failed to create SVG cache (size: %d): %v", s.opts.SVGCacheSize, err))
@@ -397,6 +386,7 @@ func (s *Server) newStoreData(ref string, cfg *config.Bundle, repository *repo.R
 		ref:           ref,
 		config:        cfg,
 		repo:          repository,
+		lint:          ls,
 		svgCache:      svgCache,
 		findingsCache: findingsCache,
 	}
@@ -436,18 +426,18 @@ func (s *Server) newFinder(data *storeData) *repo.Finder {
 		})
 	}
 
-	if s.linter != nil {
-		finder.RegisterPropertyProvider(query.PropertyProvider{
-			Names: []string{"lint"},
-			Values: func(e catalog.Entity, _ string) []string {
-				var values []string
-				for _, f := range s.getFindings(data, e) {
-					values = append(values, string(f.Severity), f.RuleName)
-				}
-				return values
-			},
-		})
-	}
+	// Register "lint" unconditionally so lint: queries return 0 matches rather
+	// than "unknown attribute" when switching to a ref without lint.yml.
+	finder.RegisterPropertyProvider(query.PropertyProvider{
+		Names: []string{"lint"},
+		Values: func(e catalog.Entity, _ string) []string {
+			var values []string
+			for _, f := range s.getFindings(data, e) {
+				values = append(values, string(f.Severity), f.RuleName)
+			}
+			return values
+		},
+	})
 
 	return finder
 }
@@ -457,7 +447,7 @@ func (s *Server) newFinder(data *storeData) *repo.Finder {
 //
 // Callers of this method MUST ensure that s.mu is already held.
 func (s *Server) updateStoreData(data *storeData, repository *repo.Repository) {
-	s.storeDataMap[data.ref] = s.newStoreData(data.ref, data.config, repository)
+	s.storeDataMap[data.ref] = s.newStoreData(data.ref, data.config, repository, data.lint)
 }
 
 // withRequestLogging wraps a handler and logs each request.
@@ -2266,6 +2256,11 @@ func (s *Server) serveAutocomplete(w http.ResponseWriter, r *http.Request) {
 func (s *Server) serveHTMLPage(w http.ResponseWriter, r *http.Request, templateFile string, params map[string]any) {
 	var output bytes.Buffer
 
+	var sd *storeData
+	if v := r.Context().Value(ctxRefData); v != nil {
+		sd, _ = v.(*storeData)
+	}
+
 	navItems := []*NavBarItem{
 		NavItem(toListURLWithContext(r.Context(), catalog.KindDomain), "Domains"),
 		NavItem(toListURLWithContext(r.Context(), catalog.KindSystem), "Systems"),
@@ -2281,7 +2276,7 @@ func (s *Server) serveHTMLPage(w http.ResponseWriter, r *http.Request, templateF
 		navItems = append(navItems, NavIcon(uiURLWithContext(r.Context(), "documents"), "Document", "Embedded documents"))
 	}
 
-	if s.linter != nil {
+	if s.lintPageEnabled(sd) {
 		navItems = append(navItems, NavIcon(uiURLWithContext(r.Context(), "lint"), "Bug", "Lint findings"))
 	}
 
@@ -2312,19 +2307,17 @@ func (s *Server) serveHTMLPage(w http.ResponseWriter, r *http.Request, templateF
 	}
 
 	// Add HelpLink and ref warnings from storeData if available
-	if v := r.Context().Value(ctxRefData); v != nil {
-		if sd, ok := v.(*storeData); ok {
-			if sd.config != nil {
-				var helplinks []config.HelpLink
-				if hl := sd.config.UI.HelpLink; hl != nil {
-					helplinks = append(helplinks, *hl)
-				}
-				helplinks = append(helplinks, sd.config.UI.HelpLinks...)
-				templateParams["HelpLinks"] = helplinks
+	if sd != nil {
+		if sd.config != nil {
+			var helplinks []config.HelpLink
+			if hl := sd.config.UI.HelpLink; hl != nil {
+				helplinks = append(helplinks, *hl)
 			}
-			if warnings := sd.warnings(); len(warnings) > 0 {
-				templateParams["RefWarnings"] = warnings
-			}
+			helplinks = append(helplinks, sd.config.UI.HelpLinks...)
+			templateParams["HelpLinks"] = helplinks
+		}
+		if warnings := sd.warnings(); len(warnings) > 0 {
+			templateParams["RefWarnings"] = warnings
 		}
 	}
 

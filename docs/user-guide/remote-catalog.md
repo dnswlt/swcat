@@ -27,8 +27,15 @@ to a remote Git repository:
 * `SWCAT_GIT_PASSWORD` (only supported via environment variable): the optional
   password to authenticate with.
 * `-git-root-dir` (`SWCAT_GIT_ROOT_DIR`): path to the directory in the remote repo
-  containing the fixed `swcat` structure (`catalog/`, `swcat.yml`, `plugins.yml`).
-  Defaults to `.`.
+  containing the fixed `swcat` structure. Defaults to `.`.
+
+Within the data root directory:
+
+* **Read per ref** (each branch, tag, or edit session uses its own revision):
+  `catalog/`, `swcat.yml` (plus referenced templates and Starlark link scripts),
+  and `lint.yml`.
+* **Read from the default ref only** (loaded once at startup for the whole
+  server): `scans.yml`, `plugins.yml`, and `kube.yml`.
 
 Note that revision-dependent locations of the catalog and config are not supported:
 all git branches and tags must have them at the same location. The catalog files
@@ -37,10 +44,10 @@ in the catalog directory may change freely, however.
 Because older tags and branches may predate the running `swcat` version,
 `-strict` defaults to `false` when using `-git-url`. Core catalog validation
 still fails a broken ref, but non-fatal configuration problems — such as broken
-custom-content templates or generated-link scripts — are skipped and shown in a
-warning popover next to the ref selector in the footer rather than blocking the
-whole ref. Pass `-strict=true` (or `SWCAT_STRICT=true`) to fail on those
-warnings instead.
+custom-content templates, generated-link scripts, or `lint.yml` rules — are
+skipped and shown in a warning popover next to the ref selector in the footer
+rather than blocking the whole ref. Pass `-strict=true` (or `SWCAT_STRICT=true`)
+to fail on those warnings instead.
 
 ## Editing Remote Catalogs
 

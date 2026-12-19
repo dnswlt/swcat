@@ -74,7 +74,6 @@ func TestValidateLink(t *testing.T) {
 			"PROJ/my-repo": {"path/to/File.go", "dir/inner.txt"},
 		},
 	}
-	l := &Linter{}
 
 	tests := []struct {
 		name       string
@@ -164,7 +163,7 @@ func TestValidateLink(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := l.ValidateLink(context.Background(), tt.fetchers, tt.link)
+			got := ValidateLink(context.Background(), tt.fetchers, tt.link)
 			if got.Status != tt.wantStatus {
 				t.Errorf("status = %v, want %v (reason=%q, err=%v)",
 					got.Status, tt.wantStatus, got.Reason, got.Err)
@@ -196,9 +195,8 @@ func (e *errorBitbucket) PathExists(_ context.Context, _, _, _, _ string) (bool,
 func TestValidateLink_FetcherError(t *testing.T) {
 	wantErr := errors.New("network exploded")
 	bb := &errorBitbucket{baseURL: "https://bitbucket.example.com", err: wantErr}
-	l := &Linter{}
 
-	got := l.ValidateLink(context.Background(), LinkFetchers{Bitbucket: bb},
+	got := ValidateLink(context.Background(), LinkFetchers{Bitbucket: bb},
 		&catalog.Link{Type: "code", URL: "https://bitbucket.example.com/projects/PROJ/repos/my-repo"})
 
 	if got.Status != LinkCheckError {
@@ -223,9 +221,8 @@ func TestValidateLink_NoAccess(t *testing.T) {
 				baseURL: "https://bitbucket.example.com",
 				err:     &bitbucket.APIError{StatusCode: tt.code, Message: "denied"},
 			}
-			l := &Linter{}
 
-			got := l.ValidateLink(context.Background(), LinkFetchers{Bitbucket: bb},
+			got := ValidateLink(context.Background(), LinkFetchers{Bitbucket: bb},
 				&catalog.Link{Type: "code", URL: "https://bitbucket.example.com/projects/OTHER/repos/secret"})
 
 			if got.Status != LinkCheckNoAccess {
@@ -246,9 +243,8 @@ func TestValidateLink_NonAuthAPIError(t *testing.T) {
 		baseURL: "https://bitbucket.example.com",
 		err:     &bitbucket.APIError{StatusCode: 500, Message: "boom"},
 	}
-	l := &Linter{}
 
-	got := l.ValidateLink(context.Background(), LinkFetchers{Bitbucket: bb},
+	got := ValidateLink(context.Background(), LinkFetchers{Bitbucket: bb},
 		&catalog.Link{Type: "code", URL: "https://bitbucket.example.com/projects/PROJ/repos/my-repo"})
 
 	if got.Status != LinkCheckError {
@@ -264,7 +260,6 @@ func TestScanLinks(t *testing.T) {
 			"PROJ/repo-b": {},
 		},
 	}
-	l := &Linter{}
 
 	entities := []catalog.Entity{
 		&catalog.Component{
@@ -297,7 +292,7 @@ func TestScanLinks(t *testing.T) {
 		},
 	}
 
-	checks := l.ScanLinks(context.Background(), LinkFetchers{Bitbucket: bb}, entities, 4)
+	checks := ScanLinks(context.Background(), LinkFetchers{Bitbucket: bb}, entities, 4)
 
 	if len(checks) != 3 {
 		t.Fatalf("got %d checks, want 3 (skipped should be filtered out): %+v", len(checks), checks)
@@ -346,8 +341,7 @@ func TestScanLinks(t *testing.T) {
 }
 
 func TestScanLinks_Empty(t *testing.T) {
-	l := &Linter{}
-	got := l.ScanLinks(context.Background(), LinkFetchers{}, nil, 4)
+	got := ScanLinks(context.Background(), LinkFetchers{}, nil, 4)
 	if got != nil {
 		t.Errorf("got %v, want nil", got)
 	}

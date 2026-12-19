@@ -14,18 +14,18 @@ type PromWorkload struct {
 	Value       float64           // Only populated if ShowMetrics is true.
 }
 
-// ScanWorkloads runs the configured query and returns the results for rendering.
-func (l *Linter) ScanPrometheusWorkloads(ctx context.Context, client prometheus.Querier) ([]PromWorkload, error) {
-	samples, err := client.Query(ctx, l.config.Prometheus.WorkloadsQuery)
+// ScanPrometheusWorkloads runs the configured query and returns the results for rendering.
+func (s *Scanner) ScanPrometheusWorkloads(ctx context.Context, client prometheus.Querier) ([]PromWorkload, error) {
+	samples, err := client.Query(ctx, s.config.Prometheus.WorkloadsQuery)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query prometheus: %w", err)
 	}
 
 	var workloads []PromWorkload
 	for _, sample := range samples {
-		name := sample.Labels[l.config.Prometheus.WorkloadNameLabel]
+		name := sample.Labels[s.config.Prometheus.WorkloadNameLabel]
 
-		if l.IsExcludedPrometheusWorkload(name) {
+		if s.IsExcludedPrometheusWorkload(name) {
 			continue
 		}
 
@@ -35,7 +35,7 @@ func (l *Linter) ScanPrometheusWorkloads(ctx context.Context, client prometheus.
 			Value:       sample.Value,
 		}
 
-		for _, dl := range l.config.Prometheus.DisplayLabels {
+		for _, dl := range s.config.Prometheus.DisplayLabels {
 			if val, ok := sample.Labels[dl.Key]; ok {
 				w.LabelValues[dl.Key] = val
 			}

@@ -32,7 +32,7 @@ func newPrometheusTestServer(t *testing.T, querier prometheus.Querier) *Server {
 
 	st := store.NewDiskStore("../../testdata/test1")
 
-	linter, err := lint.NewLinter(&lint.Config{
+	scanner, err := lint.NewScanner(&lint.ScanConfig{
 		Prometheus: lint.PrometheusConfig{
 			Enabled:           true,
 			WorkloadsQuery:    `kube_pod_info`,
@@ -46,14 +46,14 @@ func newPrometheusTestServer(t *testing.T, querier prometheus.Querier) *Server {
 		},
 	})
 	if err != nil {
-		t.Fatalf("NewLinter: %v", err)
+		t.Fatalf("NewScanner: %v", err)
 	}
 
 	s, err := NewServer(ServerOptions{
 		Addr:    "127.0.0.1:0",
 		BaseDir: "../..",
 		DotPath: "dot",
-	}, st, WithLinter(linter), WithPrometheusClient(querier))
+	}, st, WithScanner(scanner), WithPrometheusClient(querier))
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -105,16 +105,11 @@ func TestServePrometheusWorkloads_OK(t *testing.T) {
 func TestServePrometheusWorkloads_NotEnabled(t *testing.T) {
 	st := store.NewDiskStore("../../testdata/test1")
 
-	linter, err := lint.NewLinter(&lint.Config{})
-	if err != nil {
-		t.Fatalf("NewLinter: %v", err)
-	}
-
 	s, err := NewServer(ServerOptions{
 		Addr:    "127.0.0.1:0",
 		BaseDir: "../..",
 		DotPath: "dot",
-	}, st, WithLinter(linter))
+	}, st)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -176,7 +171,7 @@ func newBitbucketTestServer(t *testing.T, searcher bitbucket.Searcher) *Server {
 
 	st := store.NewDiskStore("../../testdata/test1")
 
-	linter, err := lint.NewLinter(&lint.Config{
+	scanner, err := lint.NewScanner(&lint.ScanConfig{
 		Bitbucket: lint.BitbucketConfig{
 			Enabled:  true,
 			Projects: []string{"PROJ"},
@@ -184,14 +179,14 @@ func newBitbucketTestServer(t *testing.T, searcher bitbucket.Searcher) *Server {
 		},
 	})
 	if err != nil {
-		t.Fatalf("NewLinter: %v", err)
+		t.Fatalf("NewScanner: %v", err)
 	}
 
 	s, err := NewServer(ServerOptions{
 		Addr:    "127.0.0.1:0",
 		BaseDir: "../..",
 		DotPath: "dot",
-	}, st, WithLinter(linter), WithBitbucketClient(searcher))
+	}, st, WithScanner(scanner), WithBitbucketClient(searcher))
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -275,16 +270,11 @@ func TestServeBitbucketResults_UntrackedFilter(t *testing.T) {
 func TestServeBitbucketResults_NotEnabled(t *testing.T) {
 	st := store.NewDiskStore("../../testdata/test1")
 
-	linter, err := lint.NewLinter(&lint.Config{})
-	if err != nil {
-		t.Fatalf("NewLinter: %v", err)
-	}
-
 	s, err := NewServer(ServerOptions{
 		Addr:    "127.0.0.1:0",
 		BaseDir: "../..",
 		DotPath: "dot",
-	}, st, WithLinter(linter))
+	}, st)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}

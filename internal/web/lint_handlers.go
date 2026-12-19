@@ -1,14 +1,82 @@
 package web
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/lint"
+	"github.com/dnswlt/swcat/internal/store"
 )
+
+// lintState holds the per-ref linter loaded from lint.yml together with any
+// read/parse/init error that prevented building it.
+type lintState struct {
+	linter  *lint.Linter
+	loadErr string
+}
+
+func (ls lintState) configured() bool {
+	return ls.linter != nil || ls.loadErr != ""
+}
+
+func (ls lintState) warnings() []string {
+	if ls.loadErr != "" {
+		return []string{ls.loadErr}
+	}
+	return ls.linter.Warnings()
+}
+
+func (ls lintState) incompleteReasons() []string {
+	if ls.loadErr != "" {
+		return []string{ls.loadErr}
+	}
+	return ls.linter.RuleWarnings()
+}
+
+// loadLinter loads the per-ref lint.yml from st. A missing file yields a zero
+// lintState; read, parse, or initialization errors are recorded on loadErr so
+// the ref can still load in lenient mode.
+func loadLinter(st store.Store) lintState {
+	lintYaml, err := st.ReadFile(store.LintFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return lintState{}
+	}
+	if err != nil {
+		return lintState{loadErr: fmt.Sprintf("failed to read %s: %v", store.LintFile, err)}
+	}
+	lintCfg, err := lint.ParseConfig(lintYaml)
+	if err != nil {
+		return lintState{loadErr: fmt.Sprintf("failed to parse %s: %v", store.LintFile, err)}
+	}
+	l, err := lint.NewLinter(lintCfg)
+	if err != nil {
+		return lintState{loadErr: fmt.Sprintf("failed to initialize linter from %s: %v", store.LintFile, err)}
+	}
+	return lintState{linter: l}
+}
+
+func (s *Server) lintPageEnabled(data *storeData) bool {
+	return (data != nil && data.lint.configured()) || s.hasAnyScanEnabled()
+}
+
+func (s *Server) getFindings(data *storeData, e catalog.Entity) []lint.Finding {
+	if data.lint.linter == nil {
+		return nil
+	}
+	ref := e.GetRef().String()
+	if findings, ok := data.findingsCache.Get(ref); ok {
+		return findings
+	}
+
+	findings := data.lint.linter.LintWithResolver(e, data.repo)
+	data.findingsCache.Add(ref, findings)
+	return findings
+}
 
 type lintGroup struct {
 	Name     string
@@ -28,16 +96,14 @@ type ownerLintGroups struct {
 	InfoCount  int
 }
 
-func (s *Server) serveLintFindings(w http.ResponseWriter, r *http.Request) {
-	if s.linter == nil {
-		http.Error(w, "Linter not configured", http.StatusNotFound)
-		return
+func (s *Server) groupLintFindings(data *storeData) []ownerLintGroups {
+	if data.lint.linter == nil {
+		return nil
 	}
 
-	data := s.getStoreData(r)
 	allEntities, _ := data.finder.FindEntities(data.repo, "") // An empty query cannot fail.
 
-	reportedGroups := s.linter.ReportedGroups()
+	reportedGroups := data.lint.linter.ReportedGroups()
 	isReported := func(owner string) bool {
 		if len(reportedGroups) == 0 {
 			return true // No restriction => all groups are reported
@@ -132,15 +198,27 @@ func (s *Server) serveLintFindings(w http.ResponseWriter, r *http.Request) {
 		}
 		return strings.Compare(a.Owner, b.Owner)
 	})
+	return result
+}
+
+func (s *Server) serveLintFindings(w http.ResponseWriter, r *http.Request) {
+	data := s.getStoreData(r)
+	if !s.lintPageEnabled(data) {
+		http.Error(w, "Linter not configured", http.StatusNotFound)
+		return
+	}
 
 	var linkCheckSources []string
 	if s.linkCheckEnabled() {
 		linkCheckSources = s.linkFetchers().Names()
 	}
 
+	incomplete := data.lint.incompleteReasons()
 	params := map[string]any{
 		"PageTitle":        "Lint",
-		"OwnerGroups":      result,
+		"OwnerGroups":      s.groupLintFindings(data),
+		"LintIncomplete":   incomplete,
+		"ShowCleanState":   data.lint.linter != nil && len(incomplete) == 0,
 		"HasKube":          s.kubeScanEnabled(),
 		"HasPrometheus":    s.prometheusScanEnabled(),
 		"HasBitbucket":     s.bitbucketScanEnabled(),
@@ -179,8 +257,8 @@ func (s *Server) servePrometheusWorkloads(w http.ResponseWriter, r *http.Request
 
 	params := map[string]any{
 		"Workloads":     scan.Workloads,
-		"DisplayLabels": s.linter.Prometheus().DisplayLabels,
-		"ShowMetrics":   s.linter.Prometheus().ShowMetrics,
+		"DisplayLabels": s.scanner.Prometheus().DisplayLabels,
+		"ShowMetrics":   s.scanner.Prometheus().ShowMetrics,
 	}
 	s.serveHTMLPage(w, r, "prometheus_workloads.html", params)
 }

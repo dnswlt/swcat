@@ -52,7 +52,10 @@ namespaces:
   - payments
 ```
 
-### 3. Enable the scan in `lint.yml`
+### 3. Enable the scan in `scans.yml`
+
+Configure the scan in `scans.yml` in the data root directory (read once at
+startup from the default ref only).
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
@@ -66,3 +69,8 @@ kube:
     - "kube-state-metrics"
     - "debug-.*"
 ```
+
+!!! note "Legacy fallback"
+    If `scans.yml` is absent, `swcat` falls back to reading `kube:` from the
+    default ref's `lint.yml` and logs a deprecation warning. Move scan settings
+    to `scans.yml` so `lint.yml` only holds per-revision rules.

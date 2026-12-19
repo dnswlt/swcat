@@ -141,6 +141,17 @@
             </div>
             {{ end }}
 
+            {{ if .LintIncomplete }}
+            <div class="p-3 text-sm text-amber-800 rounded-lg bg-amber-50 border border-amber-200" role="alert">
+                <span class="font-medium">Lint results are incomplete:</span>
+                <ul class="mt-1 list-disc pl-5 space-y-0.5 text-xs">
+                    {{ range .LintIncomplete }}
+                    <li>{{ . }}</li>
+                    {{ end }}
+                </ul>
+            </div>
+            {{ end }}
+
             {{ if .OwnerGroups }}
             <div class="space-y-6">
                 {{ range .OwnerGroups }}
@@ -208,7 +219,7 @@
                 </div>
                 {{ end }}
             </div>
-            {{ else }}
+            {{ else if .ShowCleanState }}
             <div class="text-center py-12">
                 <svg class="mx-auto h-12 w-12 text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />

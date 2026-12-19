@@ -22,9 +22,9 @@ The Prometheus client is configured via command-line flags or environment variab
 | | `SWCAT_PROMETHEUS_PASSWORD` | Password for Basic Auth. |
 | | `SWCAT_PROMETHEUS_TOKEN` | Bearer token for authentication. |
 
-### 2. Configure the Scan in `lint.yml`
+### 2. Configure the Scan in `scans.yml`
 
-The scanner itself is configured in the `prometheus` section of your `lint.yml` file.
+The scanner itself is configured in the `prometheus` section of your `scans.yml` file (read once at startup from the default ref only).
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
@@ -36,7 +36,7 @@ The scanner itself is configured in the `prometheus` section of your `lint.yml` 
 | `excludedWorkloads` | `list` | Regular expressions for workload names to ignore. Each must match the whole name. |
 | `workloadNameAnnotation`| `string` | The entity annotation used to match against the workload name. Defaults to `app.kubernetes.io/name`. |
 
-### Example `lint.yml`
+### Example `scans.yml`
 
 ```yaml
 prometheus:
@@ -55,12 +55,17 @@ prometheus:
     - "kube-state-metrics"
 ```
 
+!!! note "Legacy fallback"
+    If `scans.yml` is absent, `swcat` falls back to reading `prometheus:` from
+    the default ref's `lint.yml` and logs a deprecation warning. Move scan
+    settings to `scans.yml` so `lint.yml` only holds per-revision rules.
+
 ## Matching Entities
 
 For each workload found in Prometheus, `swcat` tries to find matching Components in the catalog:
 
 1.  **By Name:** A Component in the default namespace whose name equals the workload name.
-2.  **By Annotation:** Any Component with an annotation whose value equals the workload name. By default, this is the `app.kubernetes.io/name` annotation (this can be changed via `workloadNameAnnotation` in `lint.yml`).
+2.  **By Annotation:** Any Component with an annotation whose value equals the workload name. By default, this is the `app.kubernetes.io/name` annotation (this can be changed via `workloadNameAnnotation` in `scans.yml`).
 
 If several Components match, all of them are shown.
 

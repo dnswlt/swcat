@@ -1,12 +1,18 @@
 # Configuration
 
 `swcat` follows a convention-over-configuration approach for its data directory structure.
-It expects the following files and directories to be present under the data root directory:
+It expects the following files and directories under the data root directory:
+
+Read **per revision** (each branch, tag, or edit session uses its own copy):
 
 * `catalog/`: A directory containing your YAML entity definitions.
-* `swcat.yml`: The main configuration file (optional).
+* `swcat.yml`: The main configuration file and any referenced custom-content templates or Starlark link scripts (optional).
+* `lint.yml`: The per-revision linting rules and `reportedGroups` configuration (optional).
+
+Read once at startup from the **default ref only** (server-wide deployment settings):
+
+* `scans.yml`: Configuration for live-system scans (`kube`, `prometheus`, `bitbucket`) (optional; falls back to scan keys in the default ref's `lint.yml` with a deprecation warning if absent).
 * `plugins.yml`: The plugins configuration file (optional).
-* `lint.yml`: The linting rules configuration file (optional).
 * `kube.yml`: The namespaces for the [Kubernetes scan](linting/kubernetes.md) (optional).
 
 You specify the data root directory via the `-root-dir` command line flag (for local storage)

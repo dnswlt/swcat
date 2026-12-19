@@ -3,9 +3,9 @@ package lint
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
-	"regexp"
+	"io"
 	"strings"
 
 	"github.com/dnswlt/swcat/internal/api"
@@ -89,138 +89,15 @@ type Config struct {
 	// If set, the lint report will only show these groups as individual cards.
 	// Findings for entities owned by other groups will be grouped under "Others".
 	ReportedGroups []string `yaml:"reportedGroups,omitempty"`
-
-	// Kube holds lint-level configuration for Kubernetes workload scanning.
-	Kube KubeConfig `yaml:"kube,omitempty"`
-
-	// Prometheus holds lint-level configuration for Prometheus workload scanning.
-	Prometheus PrometheusConfig `yaml:"prometheus,omitempty"`
-
-	// BitBucket holds lint-level configuration for BitBucket component and API scanning.
-	Bitbucket BitbucketConfig `yaml:"bitbucket,omitempty"`
-}
-
-type DisplayLabel struct {
-	Key   string `yaml:"key"`
-	Label string `yaml:"label"`
-}
-
-// Regexp is a regexp.Regexp that unmarshals from a YAML string as a full match:
-// the pattern is anchored with ^(?:...)$ so it must match the entire input.
-type Regexp regexp.Regexp
-
-// UnmarshalYAML compiles the YAML string value into a full-match regular expression.
-func (r *Regexp) UnmarshalYAML(value *yaml.Node) error {
-	var s string
-	if err := value.Decode(&s); err != nil {
-		return err
-	}
-	re, err := regexp.Compile("^(?:" + s + ")$")
-	if err != nil {
-		return fmt.Errorf("failed to compile regexp %q: %w", s, err)
-	}
-	*r = Regexp(*re)
-	return nil
-}
-
-// MatchString reports whether s is fully matched by the regexp.
-func (r *Regexp) MatchString(s string) bool {
-	return (*regexp.Regexp)(r).MatchString(s)
-}
-
-// matchesAny reports whether s is matched by any of the given regexps.
-func matchesAny(res []*Regexp, s string) bool {
-	for _, re := range res {
-		if re.MatchString(s) {
-			return true
-		}
-	}
-	return false
-}
-
-// PrometheusConfig holds lint-level configuration for Prometheus workload scanning.
-type PrometheusConfig struct {
-	// Enabled controls whether the workload scan is active. Defaults to false.
-	Enabled bool `yaml:"enabled"`
-	// The PromQL instant query to run to find workloads.
-	WorkloadsQuery string `yaml:"workloadsQuery"`
-	// The name of the label that identifies the workload name (e.g. "app", "label_app").
-	WorkloadNameLabel string `yaml:"workloadNameLabel"`
-	// Labels from the query result to display in the UI.
-	DisplayLabels []DisplayLabel `yaml:"displayLabels"`
-	// Whether to show the numeric value of the metric in the UI.
-	ShowMetrics bool `yaml:"showMetrics"`
-	// ExcludedWorkloads lists regular expressions matching workload names to
-	// ignore. Each pattern must match the whole workload name, not a substring.
-	ExcludedWorkloads []*Regexp `yaml:"excludedWorkloads,omitempty"`
-	// WorkloadNameAnnotation is the catalog annotation used to match workload names.
-	// Defaults to catalog.AnnotKubeName if empty.
-	WorkloadNameAnnotation string `yaml:"workloadNameAnnotation,omitempty"`
-}
-
-// KubeConfig holds lint-level configuration for Kubernetes workload scanning.
-type KubeConfig struct {
-	// Enabled controls whether the workload scan is active. Defaults to false.
-	Enabled bool `yaml:"enabled"`
-	// ExcludedWorkloads lists regular expressions matching workload names to
-	// ignore across all namespaces. Each pattern must match the whole workload
-	// name, not a substring.
-	ExcludedWorkloads []*Regexp `yaml:"excludedWorkloads,omitempty"`
-}
-
-// BitbucketPathQuery configures a single Bitbucket scan for a specific
-// file by full path or pattern.
-type BitbucketPathQuery struct {
-	// The kind of entity expected to find with the query.
-	// Must be one of ("Component", "API").
-	Kind string `yaml:"kind"`
-	// The full path relative to the repository root of the file to look for.
-	// Example: "/src/main/resources/asyncapi.yaml".
-	// The leading "/" is optional, the path is always interpreted as starting
-	// from the repository root.
-	Path string `yaml:"path"`
-	// A regular expression to match against *all* files in a repository.
-	// If set, files in all repos mentioned in Repositories are fully listed
-	// and matched against the regex. This is a potentially very expensive
-	// operation, so use it carefully and only on selected repos.
-	// The main use case for this is to support the scanning of monorepos.
-	// The main reason it exists is that Bitbucket does not expose its Search API
-	// publicly.
-	// If PathRegex is set, Path must be empty.
-	PathRegex string `yaml:"pathRegex"`
-
-	// The names of repositories to apply this query to.
-	// This filter should be set if PathRegex is set.
-	Repositories []string `yaml:"repositories"`
-}
-
-// BitbucketConfig holds lint-level configuration for Bitbucket component and API scanning.
-type BitbucketConfig struct {
-	// Enabled controls whether the Bitbucket scan is active. Defaults to false.
-	Enabled bool `yaml:"enabled"`
-	// The list of projects to scan for files.
-	Projects []string `yaml:"projects"`
-	// List of regex patterns of repository names to exclude from the scan.
-	ExcludedRepos []string `yaml:"excludedRepos"`
-	// Queries to run to find potential missing Component or API entities.
-	Queries []BitbucketPathQuery `yaml:"queries,omitempty"`
-}
-
-// ReadConfig reads the linting configuration from the specified path.
-func ReadConfig(path string) (*Config, error) {
-	bs, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read lint config %q: %w", path, err)
-	}
-	return ParseConfig(bs)
 }
 
 // ParseConfig parses the linting configuration from YAML bytes.
+// Unknown keys (such as legacy scan settings) are ignored so older git refs
+// keep loading. An empty or comment-only document yields an empty Config.
 func ParseConfig(yamlData []byte) (*Config, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(yamlData))
-	dec.KnownFields(true)
 	var config Config
-	if err := dec.Decode(&config); err != nil {
+	if err := dec.Decode(&config); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("invalid lint configuration YAML: %w", err)
 	}
 
@@ -246,108 +123,86 @@ type Linter struct {
 	celRules       []compiledRule
 	config         *Config
 	reportedGroups []string // parsed/validated form of config.ReportedGroups
-	bbCache        bbFilesCache
+	groupWarnings  []string
+	ruleWarnings   []string
 }
 
 // NewLinter creates a new Linter from the given configuration.
 // CEL expressions are compiled once and cached for subsequent evaluations.
+// Invalid reportedGroups entries and per-rule CEL compile errors are skipped
+// and collected in Warnings() (and RuleWarnings() for skipped CEL rules) so
+// valid rules still run.
 func NewLinter(config *Config) (*Linter, error) {
+	if config == nil {
+		config = &Config{}
+	}
 	env, err := newCELEnv()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create CEL environment: %v", err)
 	}
 
-	reportedGroups, err := parseReportedGroups(config.ReportedGroups)
-	if err != nil {
-		return nil, err
-	}
+	reportedGroups, groupWarnings := parseReportedGroups(config.ReportedGroups)
 
 	l := &Linter{
 		env:            env,
 		config:         config,
 		reportedGroups: reportedGroups,
+		groupWarnings:  groupWarnings,
 	}
 
 	for _, r := range config.CELRules {
 		cr, err := l.compileRule(r)
 		if err != nil {
-			return nil, err
+			l.ruleWarnings = append(l.ruleWarnings, err.Error())
+			continue
 		}
 		l.celRules = append(l.celRules, cr)
-	}
-
-	if config.Bitbucket.Enabled {
-		for _, r := range config.Bitbucket.ExcludedRepos {
-			_, err := regexp.Compile(r)
-			if err != nil {
-				return nil, fmt.Errorf("invalid excludedRepos regex %q in bitbucket config: %v", r, err)
-			}
-		}
-		for i, q := range config.Bitbucket.Queries {
-			if l := strings.ToLower(q.Kind); l != "component" && l != "api" {
-				return nil, fmt.Errorf("invalid kind in bitbucket queries: %q (must be component or api)", q.Kind)
-			}
-			if q.Path == "" && q.PathRegex == "" {
-				return nil, fmt.Errorf("path and pathRegex are both empty in bitbucket.queries[%d]", i)
-			} else if q.Path != "" && q.PathRegex != "" {
-				return nil, fmt.Errorf("path and pathRegex are both set in bitbucket.queries[%d]", i)
-			} else if q.PathRegex != "" {
-				_, err := regexp.Compile(q.PathRegex)
-				if err != nil {
-					return nil, fmt.Errorf("invalid pathRegex in bitbucket.queries[%d]: %v", i, err)
-				}
-			}
-		}
-	}
-
-	if config.Prometheus.Enabled {
-		if strings.TrimSpace(config.Prometheus.WorkloadsQuery) == "" || config.Prometheus.WorkloadNameLabel == "" {
-			return nil, fmt.Errorf("prometheus config is missing required fields [url, workloadsQuery, workloadNameLabel]")
-		}
 	}
 
 	return l, nil
 }
 
-func parseReportedGroups(groups []string) ([]string, error) {
+func parseReportedGroups(groups []string) ([]string, []string) {
 	var result []string
+	var warnings []string
 	for _, rg := range groups {
 		// Use catalog.KindGroup as the default kind for parsing reported groups.
 		r, err := catalog.ParseRefAs(catalog.KindGroup, rg)
 		if err != nil {
-			return nil, fmt.Errorf("invalid group reference in reportedGroups %q: %v", rg, err)
+			warnings = append(warnings, fmt.Sprintf("invalid group reference in reportedGroups %q: %v", rg, err))
+			continue
 		}
 		result = append(result, r.QName())
 	}
-	return result, nil
+	return result, warnings
 }
 
 func (l *Linter) ReportedGroups() []string {
+	if l == nil {
+		return nil
+	}
 	return l.reportedGroups
 }
 
-func (l *Linter) Kube() KubeConfig {
-	return l.config.Kube
+// Warnings returns all non-fatal warnings collected when building this Linter
+// (invalid reportedGroups entries and skipped CEL rules).
+func (l *Linter) Warnings() []string {
+	if l == nil || (len(l.groupWarnings) == 0 && len(l.ruleWarnings) == 0) {
+		return nil
+	}
+	out := make([]string, 0, len(l.groupWarnings)+len(l.ruleWarnings))
+	out = append(out, l.groupWarnings...)
+	out = append(out, l.ruleWarnings...)
+	return out
 }
 
-func (l *Linter) Prometheus() PrometheusConfig {
-	return l.config.Prometheus
-}
-
-func (l *Linter) Bitbucket() BitbucketConfig {
-	return l.config.Bitbucket
-}
-
-// IsExcludedKubeWorkload reports whether the given Kubernetes workload name
-// matches any of the configured Kube.ExcludedWorkloads regexes.
-func (l *Linter) IsExcludedKubeWorkload(name string) bool {
-	return matchesAny(l.config.Kube.ExcludedWorkloads, name)
-}
-
-// IsExcludedPrometheusWorkload reports whether the given Prometheus workload name
-// matches any of the configured Prometheus.ExcludedWorkloads regexes.
-func (l *Linter) IsExcludedPrometheusWorkload(name string) bool {
-	return matchesAny(l.config.Prometheus.ExcludedWorkloads, name)
+// RuleWarnings returns warnings for CEL rules that failed to compile and were
+// skipped. Non-empty RuleWarnings means lint evaluation is incomplete.
+func (l *Linter) RuleWarnings() []string {
+	if l == nil {
+		return nil
+	}
+	return l.ruleWarnings
 }
 
 func (l *Linter) NumRules() int {

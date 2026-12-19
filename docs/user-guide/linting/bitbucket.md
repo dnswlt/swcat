@@ -23,9 +23,9 @@ The Bitbucket client is configured via command-line flags or environment variabl
 | | `SWCAT_BITBUCKET_PASSWORD` | Password for authentication. |
 | | `SWCAT_BITBUCKET_TOKEN_<PROJECT>` | Personal Access Token for a specific project (e.g., `SWCAT_BITBUCKET_TOKEN_MYPROJ`). |
 
-### 2. Configure the Scan in `lint.yml`
+### 2. Configure the Scan in `scans.yml`
 
-The scanner is configured in the `bitbucket` section of your `lint.yml` file.
+The scanner is configured in the `bitbucket` section of your `scans.yml` file (read once at startup from the default ref only).
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
@@ -45,7 +45,7 @@ Each query in the `queries` list has the following fields:
 | `pathRegex` | `string` | A regular expression to match against all files in a repository (potentially expensive). |
 | `repositories` | `list` | (Optional) Limit this query to a specific list of repository slugs. |
 
-### Example `lint.yml`
+### Example `scans.yml`
 
 ```yaml
 bitbucket:
@@ -67,6 +67,11 @@ bitbucket:
         - "api-gateway"
         - "service-specs"
 ```
+
+!!! note "Legacy fallback"
+    If `scans.yml` is absent, `swcat` falls back to reading `bitbucket:` from
+    the default ref's `lint.yml` and logs a deprecation warning. Move scan
+    settings to `scans.yml` so `lint.yml` only holds per-revision rules.
 
 ## Matching Entities
 
@@ -95,7 +100,7 @@ spec:
 
 With a Bitbucket connection, the Lint Findings page can also check that the
 links of entities with `type: code` or `type: bitbucket` point to something that
-exists in Bitbucket. This needs `-bitbucket-url`, credentials, and a `lint.yml`,
-but not the `bitbucket` section in it. Each link is reported as `ok`, `broken`, or `warn` when
-it could not be checked either way, e.g. because the credentials have no access
-to the repository.
+exists in Bitbucket. This only needs `-bitbucket-url` and credentials; neither
+`lint.yml` nor a `bitbucket` section in `scans.yml` is required. Each link is
+reported as `ok`, `broken`, or `warn` when it could not be checked either way,
+e.g. because the credentials have no access to the repository.

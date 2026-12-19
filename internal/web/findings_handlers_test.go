@@ -4,35 +4,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/dnswlt/swcat/internal/lint"
 	"github.com/dnswlt/swcat/internal/store"
 )
 
 // newFindingsServer returns a server over testdata/linting with the linter
-// enabled but no external clients, which is the common deployment shape: lint
-// findings work, the scans are not configured.
+// enabled (loaded from testdata/linting/lint.yml) and no external clients.
 func newFindingsServer(t *testing.T) http.Handler {
 	t.Helper()
 	testDataDir := "../../testdata/linting"
-
-	lintCfg, err := lint.ReadConfig(filepath.Join(testDataDir, "lint.yml"))
-	if err != nil {
-		t.Fatalf("failed to load lint config: %v", err)
-	}
-	linter, err := lint.NewLinter(lintCfg)
-	if err != nil {
-		t.Fatalf("failed to create linter: %v", err)
-	}
 
 	s, err := NewServer(ServerOptions{
 		Addr:    "127.0.0.1:0",
 		BaseDir: "../..",
 		DotPath: "dot",
-	}, store.NewDiskStore(testDataDir), WithLinter(linter))
+	}, store.NewDiskStore(testDataDir))
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
