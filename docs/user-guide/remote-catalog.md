@@ -34,6 +34,14 @@ Note that revision-dependent locations of the catalog and config are not support
 all git branches and tags must have them at the same location. The catalog files
 in the catalog directory may change freely, however.
 
+Because older tags and branches may predate the running `swcat` version,
+`-strict` defaults to `false` when using `-git-url`. Core catalog validation
+still fails a broken ref, but non-fatal configuration problems — such as broken
+custom-content templates or generated-link scripts — are skipped and shown in a
+warning popover next to the ref selector in the footer rather than blocking the
+whole ref. Pass `-strict=true` (or `SWCAT_STRICT=true`) to fail on those
+warnings instead.
+
 ## Editing Remote Catalogs
 
 If you provide Git author information, `swcat` enables remote edit sessions. This allows team members to make small updates directly in the browser without having to clone the repository locally.

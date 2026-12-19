@@ -82,6 +82,43 @@ ui:
 	}
 }
 
+func TestLoad_EmptyAndCommentOnlyYAML(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{name: "empty", content: ""},
+		{name: "whitespace only", content: "   \n  \n"},
+		{name: "comment only", content: "# just a comment\n# another comment\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFiles(t, root, map[string]string{
+				"swcat.yml": tt.content,
+			})
+			b, err := Load(store.NewDiskStore(root), "swcat.yml")
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if len(b.Warnings()) != 0 {
+				t.Errorf("unexpected warnings: %v", b.Warnings())
+			}
+		})
+	}
+}
+
+func TestLoad_MalformedYAMLStillFails(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"swcat.yml": "ui: [unclosed\n",
+	})
+	if _, err := Load(store.NewDiskStore(root), "swcat.yml"); err == nil {
+		t.Fatalf("expected error for malformed YAML")
+	}
+}
+
 func TestLoad_TemplateAndTemplateFile_MutuallyExclusive(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
@@ -97,12 +134,16 @@ ui:
 	})
 
 	st := store.NewDiskStore(root)
-	_, err := Load(st, "swcat.yml")
-	if err == nil {
-		t.Fatalf("expected error for both template and templateFile")
+	b, err := Load(st, "swcat.yml")
+	if err != nil {
+		t.Fatalf("Load returned unexpected error: %v", err)
 	}
-	if !strings.Contains(err.Error(), "mutually exclusive") {
-		t.Errorf("error %q does not mention mutual exclusion", err)
+	c := b.UI.AnnotationBasedContent["my.org/data"]
+	if c == nil || c.ParseErr() == nil || !strings.Contains(c.ParseErr().Error(), "mutually exclusive") {
+		t.Fatalf("ParseErr = %v, want error containing %q", c.ParseErr(), "mutually exclusive")
+	}
+	if len(b.Warnings()) != 1 || !strings.Contains(b.Warnings()[0], "mutually exclusive") {
+		t.Fatalf("Warnings = %v, want 1 warning mentioning mutual exclusion", b.Warnings())
 	}
 }
 
@@ -119,12 +160,16 @@ ui:
 	})
 
 	st := store.NewDiskStore(root)
-	_, err := Load(st, "swcat.yml")
-	if err == nil {
-		t.Fatalf("expected error for missing templateFile")
+	b, err := Load(st, "swcat.yml")
+	if err != nil {
+		t.Fatalf("Load returned unexpected error: %v", err)
 	}
-	if !strings.Contains(err.Error(), "templateFile") {
-		t.Errorf("error %q does not reference templateFile", err)
+	c := b.UI.AnnotationBasedContent["my.org/data"]
+	if c == nil || c.ParseErr() == nil || !strings.Contains(c.ParseErr().Error(), "templateFile") {
+		t.Fatalf("ParseErr = %v, want error referencing templateFile", c.ParseErr())
+	}
+	if len(b.Warnings()) != 1 || !strings.Contains(b.Warnings()[0], "templateFile") {
+		t.Fatalf("Warnings = %v, want 1 warning referencing templateFile", b.Warnings())
 	}
 }
 
@@ -142,9 +187,16 @@ ui:
 	})
 
 	st := store.NewDiskStore(root)
-	_, err := Load(st, "swcat.yml")
-	if err == nil {
-		t.Fatalf("expected error for invalid template content")
+	b, err := Load(st, "swcat.yml")
+	if err != nil {
+		t.Fatalf("Load returned unexpected error: %v", err)
+	}
+	c := b.UI.AnnotationBasedContent["my.org/data"]
+	if c == nil || c.ParseErr() == nil {
+		t.Fatalf("expected ParseErr for invalid template content, got nil")
+	}
+	if len(b.Warnings()) != 1 || !strings.Contains(b.Warnings()[0], "invalid template") {
+		t.Fatalf("Warnings = %v, want 1 warning for invalid template", b.Warnings())
 	}
 }
 
@@ -230,9 +282,21 @@ catalog:
 				files[path] = contents
 			}
 			writeFiles(t, root, files)
-			_, err := Load(store.NewDiskStore(root), "swcat.yml")
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("Load error = %v, want error containing %q", err, tt.wantErr)
+			b, err := Load(store.NewDiskStore(root), "swcat.yml")
+			if err != nil {
+				t.Fatalf("Load returned unexpected error: %v", err)
+			}
+			// Starlark load errors are stored on StarlarkLink and emitted once
+			// by repo.addGeneratedLinks, not duplicated into Bundle.Warnings().
+			if len(b.Warnings()) != 0 {
+				t.Errorf("Bundle.Warnings() = %v, want empty", b.Warnings())
+			}
+			if len(b.Catalog.StarlarkLinks) != 1 {
+				t.Fatalf("len(StarlarkLinks) = %d, want 1", len(b.Catalog.StarlarkLinks))
+			}
+			loadErr := b.Catalog.StarlarkLinks[0].LoadErr()
+			if loadErr == nil || !strings.Contains(loadErr.Error(), tt.wantErr) {
+				t.Fatalf("LoadErr = %v, want error containing %q", loadErr, tt.wantErr)
 			}
 		})
 	}

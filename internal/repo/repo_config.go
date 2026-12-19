@@ -120,7 +120,11 @@ type StarlarkLink struct {
 	File string `yaml:"file"`
 
 	program *starlarkinterp.Program
+	loadErr error
 }
+
+// LoadErr returns any file-read or compile error recorded by LoadStarlarkLinks.
+func (l *StarlarkLink) LoadErr() error { return l.loadErr }
 
 // Config holds repository-specific application configuration.
 type Config struct {
@@ -133,30 +137,35 @@ type Config struct {
 
 // LoadStarlarkLinks reads and compiles all configured Starlark link files.
 // File paths are relative to the directory containing swcat.yml.
-func (c *Config) LoadStarlarkLinks(st store.Store, configDir string) error {
+// Any per-entry error is recorded on the StarlarkLink (LoadErr) rather than
+// failing the whole config load.
+func (c *Config) LoadStarlarkLinks(st store.Store, configDir string) {
 	for i, link := range c.StarlarkLinks {
 		if link == nil {
-			return fmt.Errorf("starlarkLinks[%d] is null", i)
+			continue
 		}
 		if strings.TrimSpace(link.Filter) == "" {
-			return fmt.Errorf("starlarkLinks[%d] has an empty filter", i)
+			link.loadErr = fmt.Errorf("starlarkLinks[%d] has an empty filter", i)
+			continue
 		}
 		if strings.TrimSpace(link.File) == "" {
-			return fmt.Errorf("starlarkLinks[%d] has an empty file", i)
+			link.loadErr = fmt.Errorf("starlarkLinks[%d] has an empty file", i)
+			continue
 		}
 
 		filename := path.Join(configDir, link.File)
 		source, err := st.ReadFile(filename)
 		if err != nil {
-			return fmt.Errorf("starlarkLinks[%d]: could not read file %q: %w", i, link.File, err)
+			link.loadErr = fmt.Errorf("starlarkLinks[%d]: could not read file %q: %w", i, link.File, err)
+			continue
 		}
 		program, err := starlarkinterp.Compile(filename, source)
 		if err != nil {
-			return fmt.Errorf("starlarkLinks[%d]: compile %q: %w", i, link.File, err)
+			link.loadErr = fmt.Errorf("starlarkLinks[%d]: compile %q: %w", i, link.File, err)
+			continue
 		}
 		link.program = program
 	}
-	return nil
 }
 
 func (r *CatalogValidationRules) Accept(e catalog.Entity) error {

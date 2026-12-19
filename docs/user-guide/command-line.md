@@ -25,6 +25,7 @@ pages of the features that use them.
 |---|---|---|
 | `-addr` | `localhost:8080` | The address to listen on. Use `0.0.0.0:8080` to accept connections from other hosts. |
 | `-read-only` | `false` | Disable entity editing (including remote edit sessions), plugins, and writing or deleting status observations. |
+| `-strict` | `true` for `-root-dir`, `false` for `-git-url` | Fail catalog loads and entity edits when custom-content templates or generated links produce warnings. When `false`, broken enrichments are skipped and surfaced as warnings in the footer. Override explicitly via `-strict=true`/`-strict=false` or `SWCAT_STRICT`. |
 | `-database-dsn` | | SQLite database for [status observations](json-api.md#status-observations), e.g. `data/swcat.db`. Relative paths are relative to the working directory; a missing directory is created. Without a database, status observations are not kept. |
 | `-documents-dir` | | A directory of HTML documents to show under "Embedded documents" (see below). |
 | `-base-dir` | | Serve `static/` and `templates/` from this directory instead of the copies built into the binary. Only useful when developing `swcat` itself. |

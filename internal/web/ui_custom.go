@@ -44,6 +44,9 @@ func customContentForEntity(entity catalog.Entity, cfg *config.UIConfig) []*Cust
 	if len(entity.GetMetadata().Annotations) > 0 && len(cfg.AnnotationBasedContent) > 0 {
 		annotations := entity.GetMetadata().Annotations
 		for k, c := range cfg.AnnotationBasedContent {
+			if c == nil {
+				continue
+			}
 			anno, ok := annotations[k]
 			if !ok {
 				continue
@@ -57,6 +60,9 @@ func customContentForEntity(entity catalog.Entity, cfg *config.UIConfig) []*Cust
 	}
 	if status := entity.GetStatus(); status != nil && len(status.Observations) > 0 && len(cfg.StatusBasedContent) > 0 {
 		for k, c := range cfg.StatusBasedContent {
+			if c == nil {
+				continue
+			}
 			obs, ok := status.Observations[k]
 			if !ok {
 				continue
@@ -92,6 +98,9 @@ func errorCustomContent(c *config.CustomContent, err error) *CustomContent {
 }
 
 func newCustomContent(c *config.CustomContent, value string) (*CustomContent, error) {
+	if err := c.ParseErr(); err != nil {
+		return nil, err
+	}
 	cc := &CustomContent{
 		Heading: c.Heading,
 		Open:    c.Open,

@@ -110,4 +110,18 @@ them, linked.
   then, so it can still be reviewed and changed.
 - Commit subjects are short, imperative and end with a period; the body says why.
 - Tests needing `dot`, docker or the network go behind a build tag.
-- Unknown YAML config keys are ignored on purpose, so old configs keep loading.
+- **Lenient ref loading, strict authoring:** Loaders (`internal/config`,
+  `internal/repo`) have one code path with no mode branching. Core catalog
+  invariants (`catalog/*.yml` parsing, duplicate/dangling refs,
+  `catalog.validation`, malformed `swcat.yml` YAML) are always hard errors;
+  enrichment failures (custom-content template read/parse errors, generated-link
+  compile and runtime errors) are skipped locally and collected as warnings.
+  `ServerOptions.Strict` (`-strict` / `SWCAT_STRICT`, defaulting to `true` for
+  `-root-dir` and `false` for `-git-url`) turns those warnings into hard errors
+  on ref load and entity edits; when lenient, warnings are logged and shown in
+  the footer popover.
+- **Backwards compatibility for historical refs:** Unknown YAML keys in
+  `swcat.yml` are ignored on purpose so old configs keep loading. Keep
+  `catalog_pb.Entity`, Starlark builtins, template helpers, and query attributes
+  additive-only (do not rename or remove fields, functions, or attributes that
+  older tags or branches may reference).

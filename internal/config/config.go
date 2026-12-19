@@ -2,10 +2,14 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"html/template"
+	"io"
+	"maps"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/dnswlt/swcat/internal/repo"
@@ -42,11 +46,15 @@ type CustomContent struct {
 	// Mutually exclusive with Template.
 	TemplateFile string `yaml:"templateFile"`
 
-	tmpl *template.Template // parsed template; nil if no template configured
+	tmpl     *template.Template // parsed template; nil if no template configured
+	parseErr error              // read/parse error recorded by Load, if any
 }
 
 // Tmpl returns the parsed template (nil if no Template was configured).
 func (c *CustomContent) Tmpl() *template.Template { return c.tmpl }
+
+// ParseErr returns any template read/parse error recorded when loading the config.
+func (c *CustomContent) ParseErr() error { return c.parseErr }
 
 // NewCustomContent returns a CustomContent with its Template pre-parsed.
 // Useful for programmatic construction (e.g. in tests); YAML-loaded
@@ -89,6 +97,16 @@ type Bundle struct {
 	SVG     svg.Config  `yaml:"svg"`
 	Catalog repo.Config `yaml:"catalog"`
 	UI      UIConfig    `yaml:"ui"`
+
+	warnings []string
+}
+
+// Warnings returns non-fatal warnings collected while loading the configuration.
+func (b *Bundle) Warnings() []string {
+	if b == nil {
+		return nil
+	}
+	return b.warnings
 }
 
 // customContentFuncs are the template helpers exposed to user-defined
@@ -131,36 +149,45 @@ func Load(st store.Store, configPath string) (*Bundle, error) {
 	// Don't enforce KnownFields for now, to enable processing older tags and branches.
 	// dec.KnownFields(true)
 	var bundle Bundle
-	if err := dec.Decode(&bundle); err != nil {
+	if err := dec.Decode(&bundle); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("invalid configuration YAML in %q: %w", configPath, err)
 	}
 
 	bundle.SVG.ApplyDefaults()
 
-	if err := bundle.UI.loadTemplates(st, path.Dir(configPath)); err != nil {
-		return nil, err
-	}
-	if err := bundle.Catalog.LoadStarlarkLinks(st, path.Dir(configPath)); err != nil {
-		return nil, err
-	}
+	configDir := path.Dir(configPath)
+	bundle.warnings = append(bundle.warnings, bundle.UI.loadTemplates(st, configDir)...)
+	bundle.Catalog.LoadStarlarkLinks(st, configDir)
 
 	return &bundle, nil
 }
 
 // loadTemplates resolves and pre-parses all CustomContent templates in the UIConfig.
-// TemplateFile paths are relative to configDir.
-func (u *UIConfig) loadTemplates(st store.Store, configDir string) error {
-	for k, c := range u.AnnotationBasedContent {
+// TemplateFile paths are relative to configDir. Errors are stored on the
+// offending CustomContent and returned as warnings.
+func (u *UIConfig) loadTemplates(st store.Store, configDir string) []string {
+	var warnings []string
+	for _, k := range slices.Sorted(maps.Keys(u.AnnotationBasedContent)) {
+		c := u.AnnotationBasedContent[k]
+		if c == nil {
+			continue
+		}
 		if err := loadCustomContentTemplate(st, configDir, k, c); err != nil {
-			return fmt.Errorf("annotationBasedContent %q: %v", k, err)
+			c.parseErr = err
+			warnings = append(warnings, fmt.Sprintf("annotationBasedContent %q: %v", k, err))
 		}
 	}
-	for k, c := range u.StatusBasedContent {
+	for _, k := range slices.Sorted(maps.Keys(u.StatusBasedContent)) {
+		c := u.StatusBasedContent[k]
+		if c == nil {
+			continue
+		}
 		if err := loadCustomContentTemplate(st, configDir, k, c); err != nil {
-			return fmt.Errorf("statusBasedContent %q: %v", k, err)
+			c.parseErr = err
+			warnings = append(warnings, fmt.Sprintf("statusBasedContent %q: %v", k, err))
 		}
 	}
-	return nil
+	return warnings
 }
 
 // loadCustomContentTemplate validates the template/templateFile combination,

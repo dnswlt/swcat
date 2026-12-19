@@ -50,6 +50,7 @@ type ServerOptions struct {
 	DotTimeout      time.Duration // Time after which dot executions will be cancelled
 	UseDotStreaming bool          // If true, keeps the dot process running and streams requests to it (Good for corporate Windows machines).
 	ReadOnly        bool          // If true, no Edit/Clone/Delete operations will be supported.
+	Strict          bool          // If true, config and link warnings fail catalog loads and entity edits.
 	Version         string        // App version
 	SVGCacheSize    int           // Size of the LRU cache for rendered SVGs
 	DocumentsDir    string        // Directory from which HTML documents are served (bypasses store)
@@ -266,6 +267,27 @@ func NewServer(opts ServerOptions, source store.Source, serverOpts ...ServerOpti
 	return s, nil
 }
 
+// warnings returns all non-fatal config and link generation warnings for this ref.
+func (s *storeData) warnings() []string {
+	if s == nil {
+		return nil
+	}
+	var cfgWarnings, linkWarnings []string
+	if s.config != nil {
+		cfgWarnings = s.config.Warnings()
+	}
+	if s.repo != nil {
+		linkWarnings = s.repo.LinkWarnings()
+	}
+	if len(cfgWarnings) == 0 && len(linkWarnings) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(cfgWarnings)+len(linkWarnings))
+	out = append(out, cfgWarnings...)
+	out = append(out, linkWarnings...)
+	return out
+}
+
 func (s *storeData) lookupSVG(cacheKey string) (*svg.Result, bool) {
 	return s.svgCache.Get(cacheKey)
 }
@@ -320,6 +342,10 @@ func (s *Server) loadStoreData(ref string) (*storeData, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if cached, ok := s.storeDataMap[ref]; ok {
+		return cached, nil
+	}
+
 	st, err := s.source.Store(ref)
 	if err != nil {
 		return nil, fmt.Errorf("failed to obtain store for ref %q: %w", ref, err)
@@ -340,6 +366,16 @@ func (s *Server) loadStoreData(ref string) (*storeData, error) {
 	}
 
 	data := s.newStoreData(ref, cfg, repoInstance)
+	if warnings := data.warnings(); len(warnings) > 0 {
+		if s.opts.Strict {
+			return nil, fmt.Errorf("catalog for ref %q has %d warning(s): %s",
+				ref, len(warnings), strings.Join(warnings, "; "))
+		}
+		for _, w := range warnings {
+			log.Printf("Warning (ref %q): %s", ref, w)
+		}
+	}
+
 	s.storeDataMap[ref] = data
 	return data, nil
 }
@@ -1512,6 +1548,21 @@ func (s *Server) renderSuccessSnippet(w http.ResponseWriter, msg string) {
 	}
 }
 
+// currentStoreData returns the current cached storeData for the request's ref,
+// falling back to the request context if the cache entry was evicted.
+// Callers MUST hold s.mu.Lock().
+func (s *Server) currentStoreData(r *http.Request) *storeData {
+	ref := s.getRef(r)
+	if sd, ok := s.storeDataMap[ref]; ok {
+		return sd
+	}
+	return s.getStoreData(r)
+}
+
+func formatLinkWarningsError(warnings []string) string {
+	return fmt.Sprintf("Link generation failed: %s", strings.Join(warnings, "; "))
+}
+
 func (s *Server) createEntity(w http.ResponseWriter, r *http.Request) {
 	if !s.isHX(r) {
 		http.Error(w, "Entity updates must be done via HTMX", http.StatusBadRequest)
@@ -1533,12 +1584,6 @@ func (s *Server) createEntity(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid entity reference", http.StatusBadRequest)
 		return
 	}
-	data := s.getStoreData(r)
-	clonedEntity := data.repo.Entity(clonedRef)
-	if clonedEntity == nil {
-		http.NotFound(w, r)
-		return
-	}
 
 	newYAML := r.FormValue("yaml")
 	newAPIEntity, err := api.NewEntityFromString(newYAML)
@@ -1546,15 +1591,27 @@ func (s *Server) createEntity(w http.ResponseWriter, r *http.Request) {
 		s.renderErrorSnippet(w, fmt.Sprintf("Failed to parse new YAML: %v", err))
 		return
 	}
-	// Copy over path: the cloned entity will be stored in the same file.
-	path := clonedEntity.GetSourceInfo().Path
-	newAPIEntity.GetSourceInfo().Path = path
-
 	newEntity, err := catalog.NewEntityFromAPI(newAPIEntity)
 	if err != nil {
 		s.renderErrorSnippet(w, fmt.Sprintf("Invalid entity: %v", err))
 		return
 	}
+
+	// Acquire write lock and validate against the current cached storeData.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	data := s.currentStoreData(r)
+	clonedEntity := data.repo.Entity(clonedRef)
+	if clonedEntity == nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	// Copy over path: the cloned entity will be stored in the same file.
+	filePath := clonedEntity.GetSourceInfo().Path
+	newAPIEntity.GetSourceInfo().Path = filePath
+	newEntity.GetSourceInfo().Path = filePath
 
 	if data.repo.Exists(newEntity) {
 		s.renderErrorSnippet(w, fmt.Sprintf("Entity %s already exists", newEntity.GetRef()))
@@ -1566,27 +1623,27 @@ func (s *Server) createEntity(w http.ResponseWriter, r *http.Request) {
 		s.renderErrorSnippet(w, fmt.Sprintf("Failed to insert entity into repo: %v", err))
 		return
 	}
+	if s.opts.Strict && len(newRepo.LinkWarnings()) > 0 {
+		s.renderErrorSnippet(w, formatLinkWarningsError(newRepo.LinkWarnings()))
+		return
+	}
 
-	// Acquire write lock
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	// Update repository in server's cache
-	s.updateStoreData(data, newRepo)
-
-	// Update the YAML file.
+	// Persist to the store before updating the cache.
 	st, err := s.source.Store(data.ref)
 	if err != nil {
 		http.Error(w, "Failed to obtain store", http.StatusInternalServerError)
 		log.Printf("Failed to obtain store for ref %q: %v", data.ref, err)
 		return
 	}
-	err = store.InsertOrReplaceEntity(st, path, newAPIEntity)
+	err = store.InsertOrReplaceEntity(st, filePath, newAPIEntity)
 	if err != nil {
 		http.Error(w, "Failed to update store", http.StatusInternalServerError)
 		log.Printf("Error updating store: %v", err)
 		return
 	}
+
+	// Update repository in server's cache after persistence succeeds.
+	s.updateStoreData(data, newRepo)
 
 	redirectURL, err := toURLWithContext(r.Context(), newEntity.GetRef())
 	if err != nil {
@@ -1614,28 +1671,29 @@ func (s *Server) deleteEntity(w http.ResponseWriter, r *http.Request, entityRef 
 		return
 	}
 
-	data := s.getStoreData(r)
+	// Acquire write lock and validate against the current cached storeData.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	data := s.currentStoreData(r)
 	entity := data.repo.Entity(ref)
 	if entity == nil {
 		http.NotFound(w, r)
 		return
 	}
 
-	// Update the repo
+	// Validate deletion against the repo.
 	newRepo, err := data.repo.DeleteEntity(entity.GetRef())
 	if err != nil {
 		s.renderErrorSnippet(w, fmt.Sprintf("Failed to delete entity from repo: %v", err))
 		return
 	}
+	if s.opts.Strict && len(newRepo.LinkWarnings()) > 0 {
+		s.renderErrorSnippet(w, formatLinkWarningsError(newRepo.LinkWarnings()))
+		return
+	}
 
-	// Acquire write lock
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	// Update repository in server's cache
-	s.updateStoreData(data, newRepo)
-
-	// Update the YAML file.
+	// Persist to the store before updating the cache.
 	st, err := s.source.Store(data.ref)
 	if err != nil {
 		http.Error(w, "Failed to obtain store", http.StatusInternalServerError)
@@ -1648,6 +1706,9 @@ func (s *Server) deleteEntity(w http.ResponseWriter, r *http.Request, entityRef 
 		log.Printf("Error updating store: %v", err)
 		return
 	}
+
+	// Update repository in server's cache after persistence succeeds.
+	s.updateStoreData(data, newRepo)
 
 	// Redirect to parent system, if it exists. Else redirect to list view.
 	var redirectURL string
@@ -1686,13 +1747,6 @@ func (s *Server) updateEntity(w http.ResponseWriter, r *http.Request, entityRef 
 		return
 	}
 
-	data := s.getStoreData(r)
-	originalEntity := data.repo.Entity(ref)
-	if originalEntity == nil {
-		http.NotFound(w, r)
-		return
-	}
-
 	newYAML := r.FormValue("yaml")
 	newAPIEntity, err := api.NewEntityFromString(newYAML)
 	if err != nil {
@@ -1705,6 +1759,17 @@ func (s *Server) updateEntity(w http.ResponseWriter, r *http.Request, entityRef 
 		return
 	}
 
+	// Acquire write lock and validate against the current cached storeData.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	data := s.currentStoreData(r)
+	originalEntity := data.repo.Entity(ref)
+	if originalEntity == nil {
+		http.NotFound(w, r)
+		return
+	}
+
 	// Only update if the entity reference remains the same, i.e.:
 	// - no changes of the kind, namespace, or name
 	if !newEntity.GetRef().Equal(originalEntity.GetRef()) {
@@ -1714,36 +1779,37 @@ func (s *Server) updateEntity(w http.ResponseWriter, r *http.Request, entityRef 
 		return
 	}
 
-	// Acquire write lock
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	// Copy over path information for re-editing later.
+	filePath := originalEntity.GetSourceInfo().Path
+	newEntity.GetSourceInfo().Path = filePath
 
-	// Update the repo
+	// Validate update against the repo.
 	newRepo, err := data.repo.InsertOrUpdateEntity(newEntity)
 	if err != nil {
 		s.renderErrorSnippet(w, fmt.Sprintf("Failed to update entity in repo: %v", err))
 		return
 	}
-	// Copy over path information for re-editing later.
-	path := originalEntity.GetSourceInfo().Path
-	newEntity.GetSourceInfo().Path = path
+	if s.opts.Strict && len(newRepo.LinkWarnings()) > 0 {
+		s.renderErrorSnippet(w, formatLinkWarningsError(newRepo.LinkWarnings()))
+		return
+	}
 
-	// Update repository in server's cache
-	s.updateStoreData(data, newRepo)
-
-	// Update the YAML file.
+	// Persist to the store before updating the cache.
 	st, err := s.source.Store(data.ref)
 	if err != nil {
 		http.Error(w, "Failed to obtain store", http.StatusInternalServerError)
 		log.Printf("Failed to obtain store for ref %q: %v", data.ref, err)
 		return
 	}
-	err = store.InsertOrReplaceEntity(st, path, newAPIEntity)
+	err = store.InsertOrReplaceEntity(st, filePath, newAPIEntity)
 	if err != nil {
 		http.Error(w, "Failed to update store", http.StatusInternalServerError)
 		log.Printf("Error updating store: %v", err)
 		return
 	}
+
+	// Update repository in server's cache after persistence succeeds.
+	s.updateStoreData(data, newRepo)
 
 	redirectURL, err := toURLWithContext(r.Context(), ref)
 	if err != nil {
@@ -2245,15 +2311,20 @@ func (s *Server) serveHTMLPage(w http.ResponseWriter, r *http.Request, templateF
 		templateParams[k] = v
 	}
 
-	// Add HelpLink from config if available
+	// Add HelpLink and ref warnings from storeData if available
 	if v := r.Context().Value(ctxRefData); v != nil {
-		if sd, ok := v.(*storeData); ok && sd.config != nil {
-			var helplinks []config.HelpLink
-			if hl := sd.config.UI.HelpLink; hl != nil {
-				helplinks = append(helplinks, *hl)
+		if sd, ok := v.(*storeData); ok {
+			if sd.config != nil {
+				var helplinks []config.HelpLink
+				if hl := sd.config.UI.HelpLink; hl != nil {
+					helplinks = append(helplinks, *hl)
+				}
+				helplinks = append(helplinks, sd.config.UI.HelpLinks...)
+				templateParams["HelpLinks"] = helplinks
 			}
-			helplinks = append(helplinks, sd.config.UI.HelpLinks...)
-			templateParams["HelpLinks"] = helplinks
+			if warnings := sd.warnings(); len(warnings) > 0 {
+				templateParams["RefWarnings"] = warnings
+			}
 		}
 	}
 

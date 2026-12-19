@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -363,20 +364,26 @@ func compileLinkTemplates(urlStr, titleStr, errContext string) (*template.Templa
 
 // prepareAnnotationLinkTemplates compiles the supported one-to-one annotation
 // rules and any deprecated expansion settings found in historical configs.
-func (r *Repository) prepareAnnotationLinkTemplates() ([]linkGenerator, error) {
+// Broken rules are skipped and reported as warnings.
+func (r *Repository) prepareAnnotationLinkTemplates() ([]linkGenerator, []string) {
 	var generators []linkGenerator
+	var warnings []string
 	versionPlaceholderRE := regexp.MustCompile(`\{\{\s*\.Version\b`)
 
-	for annot, abl := range r.config.AnnotationBasedLinks {
+	for _, annot := range slices.Sorted(maps.Keys(r.config.AnnotationBasedLinks)) {
+		abl := r.config.AnnotationBasedLinks[annot]
 		if abl == nil {
-			return nil, fmt.Errorf("annotation-based label for %q is nil", annot)
+			warnings = append(warnings, fmt.Sprintf("annotation-based link for %q is nil", annot))
+			continue
 		}
 		if strings.TrimSpace(abl.URL) == "" {
-			return nil, fmt.Errorf("annotation-based label for %q has an empty URL", annot)
+			warnings = append(warnings, fmt.Sprintf("annotation-based link for %q has an empty URL", annot))
+			continue
 		}
 		urlTmpl, titleTmpl, err := compileLinkTemplates(abl.URL, abl.Title, fmt.Sprintf("annotation %q", annot))
 		if err != nil {
-			return nil, err
+			warnings = append(warnings, err.Error())
+			continue
 		}
 		generators = append(generators, linkGenerator{
 			url:                 urlTmpl,
@@ -389,30 +396,36 @@ func (r *Repository) prepareAnnotationLinkTemplates() ([]linkGenerator, error) {
 			legacyMultiLinkData: abl.MultiLinkData,
 		})
 	}
-	return generators, nil
+	return generators, warnings
 }
 
 // prepareLegacyAutomaticLinkTemplates retains automaticLinks support for
 // historical Git refs. New configurations use Starlark links.
-func (r *Repository) prepareLegacyAutomaticLinkTemplates() ([]legacyAutomaticLinkGenerator, error) {
+// Broken rules are skipped and reported as warnings.
+func (r *Repository) prepareLegacyAutomaticLinkTemplates() ([]legacyAutomaticLinkGenerator, []string) {
 	var generators []legacyAutomaticLinkGenerator
+	var warnings []string
 	for _, al := range r.config.AutomaticLinks {
 		if al == nil {
 			continue
 		}
 		if strings.TrimSpace(al.Filter) == "" {
-			return nil, fmt.Errorf("automatic link has an empty filter")
+			warnings = append(warnings, "automatic link has an empty filter")
+			continue
 		}
 		if strings.TrimSpace(al.URL) == "" {
-			return nil, fmt.Errorf("automatic link has an empty URL")
+			warnings = append(warnings, "automatic link has an empty URL")
+			continue
 		}
 		eval, err := query.Compile(al.Filter)
 		if err != nil {
-			return nil, fmt.Errorf("invalid filter expression %q: %v", al.Filter, err)
+			warnings = append(warnings, fmt.Sprintf("invalid filter expression %q: %v", al.Filter, err))
+			continue
 		}
 		urlTmpl, titleTmpl, err := compileLinkTemplates(al.URL, al.Title, "automatic link")
 		if err != nil {
-			return nil, err
+			warnings = append(warnings, err.Error())
+			continue
 		}
 		generators = append(generators, legacyAutomaticLinkGenerator{
 			linkGenerator: linkGenerator{
@@ -427,37 +440,47 @@ func (r *Repository) prepareLegacyAutomaticLinkTemplates() ([]legacyAutomaticLin
 		})
 	}
 
-	return generators, nil
+	return generators, warnings
 }
 
-func (r *Repository) prepareStarlarkLinks() ([]starlarkLinkGenerator, error) {
+func (r *Repository) prepareStarlarkLinks() ([]starlarkLinkGenerator, []string) {
 	generators := make([]starlarkLinkGenerator, 0, len(r.config.StarlarkLinks))
+	var warnings []string
 	for i, link := range r.config.StarlarkLinks {
 		if link == nil {
-			return nil, fmt.Errorf("starlarkLinks[%d] is null", i)
+			warnings = append(warnings, fmt.Sprintf("starlarkLinks[%d] is null", i))
+			continue
+		}
+		if link.loadErr != nil {
+			warnings = append(warnings, link.loadErr.Error())
+			continue
 		}
 		if strings.TrimSpace(link.Filter) == "" {
-			return nil, fmt.Errorf("starlarkLinks[%d] has an empty filter", i)
+			warnings = append(warnings, fmt.Sprintf("starlarkLinks[%d] has an empty filter", i))
+			continue
 		}
 		if link.program == nil {
-			return nil, fmt.Errorf("starlarkLinks[%d] file %q was not loaded", i, link.File)
+			warnings = append(warnings, fmt.Sprintf("starlarkLinks[%d] file %q was not loaded", i, link.File))
+			continue
 		}
 		eval, err := query.Compile(link.Filter)
 		if err != nil {
-			return nil, fmt.Errorf("starlarkLinks[%d] has invalid filter expression %q: %w", i, link.Filter, err)
+			warnings = append(warnings, fmt.Sprintf("starlarkLinks[%d] has invalid filter expression %q: %v", i, link.Filter, err))
+			continue
 		}
 		generators = append(generators, starlarkLinkGenerator{
 			eval:    eval,
 			program: link.program,
 		})
 	}
-	return generators, nil
+	return generators, warnings
 }
 
 // generateLegacyAutomaticLinks evaluates deprecated automaticLinks rules for
 // catalogs loaded from historical Git refs.
-func (r *Repository) generateLegacyAutomaticLinks(e catalog.Entity, generators []legacyAutomaticLinkGenerator) ([]*catalog.Link, error) {
+func (r *Repository) generateLegacyAutomaticLinks(e catalog.Entity, generators []legacyAutomaticLinkGenerator) ([]*catalog.Link, []string) {
 	var links []*catalog.Link
+	var warnings []string
 	for i := range generators {
 		g := &generators[i]
 		if !g.eval.Matches(e, r) {
@@ -465,32 +488,29 @@ func (r *Repository) generateLegacyAutomaticLinks(e catalog.Entity, generators [
 		}
 		generated, err := g.generateLinks(r, e)
 		if err != nil {
-			return nil, err
+			warnings = append(warnings, err.Error())
+			continue
 		}
 		links = append(links, generated...)
 	}
-	return links, nil
+	return links, warnings
 }
 
-func (r *Repository) addGeneratedLinks() error {
-	annotationTemplates, err := r.prepareAnnotationLinkTemplates()
-	if err != nil {
-		return err
-	}
-	legacyAutomaticTemplates, err := r.prepareLegacyAutomaticLinkTemplates()
-	if err != nil {
-		return err
-	}
-	starlarkGenerators, err := r.prepareStarlarkLinks()
-	if err != nil {
-		return err
-	}
+func (r *Repository) addGeneratedLinks() {
+	var warnings []string
+	annotationTemplates, w := r.prepareAnnotationLinkTemplates()
+	warnings = append(warnings, w...)
+	legacyAutomaticTemplates, w := r.prepareLegacyAutomaticLinkTemplates()
+	warnings = append(warnings, w...)
+	starlarkGenerators, w := r.prepareStarlarkLinks()
+	warnings = append(warnings, w...)
 
 	// Filters and scripts may inspect other entities. Keep generated links out
 	// of the entire catalog until all evaluations finish, so their results do
 	// not depend on map iteration order.
 	pending := make(map[*catalog.Metadata][]*catalog.Link, len(r.allEntities))
-	for _, e := range r.allEntities {
+	for _, ref := range slices.Sorted(maps.Keys(r.allEntities)) {
+		e := r.allEntities[ref]
 		meta := e.GetMetadata()
 		// Check that no generated links already exist (that would be a programming error)
 		if slices.ContainsFunc(meta.Links, func(l *catalog.Link) bool {
@@ -507,14 +527,13 @@ func (r *Repository) addGeneratedLinks() error {
 			}
 			newLinks, err := g.generateLinks(r, e)
 			if err != nil {
-				return err
+				warnings = append(warnings, err.Error())
+				continue
 			}
 			links = append(links, newLinks...)
 		}
-		legacyLinks, err := r.generateLegacyAutomaticLinks(e, legacyAutomaticTemplates)
-		if err != nil {
-			return err
-		}
+		legacyLinks, legacyWarnings := r.generateLegacyAutomaticLinks(e, legacyAutomaticTemplates)
+		warnings = append(warnings, legacyWarnings...)
 		links = append(links, legacyLinks...)
 		for _, generator := range starlarkGenerators {
 			if !generator.eval.Matches(e, r) {
@@ -522,11 +541,13 @@ func (r *Repository) addGeneratedLinks() error {
 			}
 			generated, err := generator.program.Links(e, r)
 			if err != nil {
-				return fmt.Errorf("failed to execute Starlark link file %q for entity %v: %w", generator.program.Filename(), e.GetRef(), err)
+				warnings = append(warnings, fmt.Sprintf("failed to execute Starlark link file %q for entity %v: %v", generator.program.Filename(), e.GetRef(), err))
+				continue
 			}
 			for _, link := range generated {
 				if !isValidAbsoluteURL(link.URL) {
-					return fmt.Errorf("invalid URL from Starlark link file %q for %v: %q", generator.program.Filename(), e.GetRef(), link.URL)
+					warnings = append(warnings, fmt.Sprintf("invalid URL from Starlark link file %q for %v: %q", generator.program.Filename(), e.GetRef(), link.URL))
+					continue
 				}
 				catalogLink := &catalog.Link{
 					URL:         link.URL,
@@ -556,5 +577,5 @@ func (r *Repository) addGeneratedLinks() error {
 			return cmp.Compare(a.URL, b.URL)
 		})
 	}
-	return nil
+	r.linkWarnings = warnings
 }

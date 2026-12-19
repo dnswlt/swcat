@@ -166,8 +166,16 @@ def links(entity):
 
 ## Failure behavior and restrictions
 
-Starlark link generation is part of catalog loading and is intentionally strict.
-The catalog fails to load if:
+How Starlark link generation failures are handled depends on `-strict` (see
+[Command-line flags](command-line.md)):
+
+* Under `-strict=true` (the default for `-root-dir`), any failure blocks
+  catalog loading and entity edits.
+* Under `-strict=false` (the default for `-git-url`), the failing script or
+  entity is skipped so the ref still loads and unaffected links are still
+  generated; each failure is logged and shown in the footer warning popover.
+
+A failure is reported if:
 
 * the configured file cannot be read or compiled;
 * its top-level code or `links(entity)` raises an error;

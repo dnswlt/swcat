@@ -159,6 +159,7 @@ type Options struct {
 	GitUserEmail      string
 	BaseDir           string
 	ReadOnly          bool
+	Strict            bool
 	DisablePlugins    bool
 	DotTimeout        time.Duration
 	UseDotStreaming   bool
@@ -274,8 +275,7 @@ func ensureSqliteDir(dsn string) error {
 	return os.MkdirAll(dir, 0755)
 }
 
-func main() {
-
+func parseOptions(args []string) (Options, error) {
 	var opts Options
 	fs := flag.NewFlagSet("swcat", flag.ContinueOnError)
 	fs.StringVar(&opts.Addr, "addr", "localhost:8080", "Address to listen on")
@@ -287,6 +287,7 @@ func main() {
 	fs.StringVar(&opts.GitUserEmail, "git-user-email", "", "Email used for git commits in edit sessions")
 	fs.StringVar(&opts.BaseDir, "base-dir", "", "Base directory for resource files. If empty, uses embedded resources (recommended for production).")
 	fs.BoolVar(&opts.ReadOnly, "read-only", false, "Start server in read-only mode (no entity editing).")
+	fs.BoolVar(&opts.Strict, "strict", false, "Fail catalog loads and entity edits on config or link warnings (default: true for -root-dir, false for -git-url)")
 	fs.BoolVar(&opts.DisablePlugins, "disable-plugins", false, "Disable all plugins (even if a plugin config is found)")
 	fs.BoolVar(&opts.DisableScheduler, "disable-scheduler", false, "Disable the plugin scheduler (even if the plugin config has it enabled)")
 	fs.DurationVar(&opts.DotTimeout, "dot-timeout", 10*time.Second, "Maximum time to wait before cancelling dot executions")
@@ -303,13 +304,29 @@ func main() {
 	fs.StringVar(&opts.DocumentsDir, "documents-dir", "", "Local path to serve HTML documents from, bypassing the catalog store (e.g. for sidecar sync)")
 	fs.StringVar(&opts.DatabaseDSN, "database-dsn", "", "SQLite DSN for entity status observations (e.g. data.db)")
 
-	err := ff.Parse(fs, os.Args[1:], ff.WithEnvVarPrefix("SWCAT"))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Flag error: %v\n", err)
-		os.Exit(1)
+	if err := ff.Parse(fs, args, ff.WithEnvVarPrefix("SWCAT")); err != nil {
+		return Options{}, err
 	}
 	if len(fs.Args()) > 0 {
-		fmt.Fprintf(os.Stderr, "Unexpected positional arguments: %v\n", fs.Args())
+		return Options{}, fmt.Errorf("unexpected positional arguments: %v", fs.Args())
+	}
+
+	strictSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "strict" {
+			strictSet = true
+		}
+	})
+	if !strictSet {
+		opts.Strict = opts.GitURL == ""
+	}
+	return opts, nil
+}
+
+func main() {
+	opts, err := parseOptions(os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Flag error: %v\n", err)
 		os.Exit(1)
 	}
 	log.Printf("Using config from flags/env vars: %#+v", opts)
@@ -442,6 +459,7 @@ func main() {
 			DotTimeout:      opts.DotTimeout,
 			UseDotStreaming: opts.UseDotStreaming,
 			ReadOnly:        opts.ReadOnly,
+			Strict:          opts.Strict,
 			Version:         Version,
 			SVGCacheSize:    opts.SVGCacheSize,
 			DocumentsDir:    opts.DocumentsDir,

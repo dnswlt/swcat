@@ -47,8 +47,9 @@ def links(entity):
 							t.Fatal(err)
 						}
 					}
-					if err := r.addGeneratedLinks(); err != nil {
-						t.Fatal(err)
+					r.addGeneratedLinks()
+					if len(r.LinkWarnings()) != 0 {
+						t.Fatalf("unexpected link warnings: %v", r.LinkWarnings())
 					}
 					for _, entity := range []*catalog.Component{a, b} {
 						var hasRelated, hasGrafana bool
@@ -118,9 +119,9 @@ func TestPrepareAnnotationLinkTemplates(t *testing.T) {
 			repo.config.AnnotationBasedLinks = map[string]*AnnotationBasedLink{
 				"test": tt.link,
 			}
-			tmpls, err := repo.prepareAnnotationLinkTemplates()
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("prepareAnnotationLinkTemplates() error: %v, wantErr: %t", err, tt.wantErr)
+			tmpls, warnings := repo.prepareAnnotationLinkTemplates()
+			if (len(warnings) > 0) != tt.wantErr {
+				t.Fatalf("prepareAnnotationLinkTemplates() warnings: %v, wantErr: %t", warnings, tt.wantErr)
 			}
 			if tt.wantErr {
 				return
@@ -163,8 +164,9 @@ func TestAddGeneratedLinks_Component(t *testing.T) {
 	}
 	repo.AddEntity(c)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(c.Metadata.Links) != 1 {
@@ -214,8 +216,9 @@ func TestAddGeneratedLinks_VersionedAPI(t *testing.T) {
 	}
 	repo.AddEntity(api)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(api.Metadata.Links) != 2 {
@@ -266,8 +269,9 @@ func TestAddGeneratedLinks_MixedEntities(t *testing.T) {
 	repo.AddEntity(c1)
 	repo.AddEntity(c2)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(c1.Metadata.Links) != 1 {
@@ -299,8 +303,9 @@ func TestAddGeneratedLinks_AutomaticLinks(t *testing.T) {
 	repo.AddEntity(c1)
 	repo.AddEntity(c2)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(c1.Metadata.Links) != 1 {
@@ -343,8 +348,9 @@ func TestAddGeneratedLinks_AutomaticLinks_FirstFunc(t *testing.T) {
 	repo.AddEntity(c1)
 	repo.AddEntity(c2)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	link1 := c1.Metadata.Links[0]
@@ -384,8 +390,9 @@ func TestAddGeneratedLinks_AnnotationBasedMultiLinks(t *testing.T) {
 	}
 	repo.AddEntity(c)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(c.Metadata.Links) != 3 {
@@ -449,8 +456,9 @@ func TestAddGeneratedLinks_AutomaticMultiLinks(t *testing.T) {
 	}
 	repo.AddEntity(c)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(c.Metadata.Links) != 2 {
@@ -518,8 +526,9 @@ func TestAddGeneratedLinks_VersionedMultiLinks(t *testing.T) {
 	}
 	repo.AddEntity(api)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	// 2 versions × 2 multiLinks = 4 links, sorted by title then URL.
@@ -584,8 +593,9 @@ func TestAddGeneratedLinks_AnnotationBasedMultiLinkData(t *testing.T) {
 	}
 	repo.AddEntity(c)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(c.Metadata.Links) != 2 {
@@ -662,8 +672,9 @@ func TestAddGeneratedLinks_AutomaticMultiLinkData(t *testing.T) {
 	repo.AddEntity(sys)
 	repo.AddEntity(c)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(c.Metadata.Links) != 2 {
@@ -722,8 +733,9 @@ func TestAddGeneratedLinks_AddQueryParams(t *testing.T) {
 	}
 	repo.AddEntity(c)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks() error = %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 
 	if len(c.Metadata.Links) != 1 {
@@ -785,8 +797,9 @@ def links(entity):
 	repo.AddEntity(system)
 	repo.AddEntity(component)
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks: %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 	if len(component.Metadata.Links) != 1 {
 		t.Fatalf("len(links) = %d, want 1", len(component.Metadata.Links))
@@ -803,31 +816,31 @@ def links(entity):
 	}
 }
 
-func TestAddGeneratedLinks_StarlarkErrorsFailHard(t *testing.T) {
+func TestAddGeneratedLinks_StarlarkErrorsRecordWarnings(t *testing.T) {
 	tests := []struct {
-		name    string
-		source  string
-		wantErr string
+		name        string
+		source      string
+		wantWarning string
 	}{
 		{
-			name:    "runtime error",
-			source:  `def links(entity): return [1 // 0]`,
-			wantErr: "floored division by zero",
+			name:        "runtime error",
+			source:      `def links(entity): return [1 // 0]`,
+			wantWarning: "floored division by zero",
 		},
 		{
-			name:    "invalid result type",
-			source:  `def links(entity): return [{"url": "https://example.com"}]`,
-			wantErr: "returned dict at index 0, want link",
+			name:        "invalid result type",
+			source:      `def links(entity): return [{"url": "https://example.com"}]`,
+			wantWarning: "returned dict at index 0, want link",
 		},
 		{
-			name:    "constructor type error",
-			source:  `def links(entity): return [link(url=123)]`,
-			wantErr: `for parameter "url": got int, want string`,
+			name:        "constructor type error",
+			source:      `def links(entity): return [link(url=123)]`,
+			wantWarning: `for parameter "url": got int, want string`,
 		},
 		{
-			name:    "invalid URL",
-			source:  `def links(entity): return [link(url="relative/path")]`,
-			wantErr: `invalid URL from Starlark link file`,
+			name:        "invalid URL",
+			source:      `def links(entity): return [link(url="relative/path")]`,
+			wantWarning: `invalid URL from Starlark link file`,
 		},
 	}
 
@@ -850,11 +863,99 @@ func TestAddGeneratedLinks_StarlarkErrorsFailHard(t *testing.T) {
 			}
 			repo.AddEntity(component)
 
-			err = repo.addGeneratedLinks()
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("addGeneratedLinks error = %v, want error containing %q", err, tt.wantErr)
+			repo.addGeneratedLinks()
+			warnings := repo.LinkWarnings()
+			if len(warnings) != 1 || !strings.Contains(warnings[0], tt.wantWarning) {
+				t.Fatalf("LinkWarnings() = %v, want 1 warning containing %q", warnings, tt.wantWarning)
 			}
 		})
+	}
+}
+
+func TestAddGeneratedLinks_PartialFailuresPreserveGoodLinks(t *testing.T) {
+	goodStar, err := starlarkinterp.Compile("good.star", []byte(`
+def links(entity):
+    return [link(url="https://good.example.com/" + entity["metadata"]["name"], title="Good")]
+`))
+	if err != nil {
+		t.Fatalf("Compile good.star: %v", err)
+	}
+	perEntityStar, err := starlarkinterp.Compile("conditional.star", []byte(`
+def links(entity):
+    if entity["metadata"]["name"] == "broken":
+        return [1 // 0]
+    return [link(url="https://ok.example.com/" + entity["metadata"]["name"], title="Conditional")]
+`))
+	if err != nil {
+		t.Fatalf("Compile conditional.star: %v", err)
+	}
+
+	r := NewRepositoryWithConfig(Config{
+		AnnotationBasedLinks: map[string]*AnnotationBasedLink{
+			"bad.org/tmpl": {
+				URL: "https://example.com/{{ .Unclosed",
+			},
+			"bad.org/url": {
+				URL:   "{{ .Annotation.Value }}",
+				Title: "URL from annot",
+			},
+			"bad.org/legacy": {
+				URL:           "https://logs.example.com/{{ .MultiLink.Value }}",
+				Title:         "Logs",
+				MultiLinkData: "envs",
+			},
+		},
+		StarlarkLinks: []*StarlarkLink{
+			{Filter: "kind=component", File: "missing.star", loadErr: fmt.Errorf("starlarkLinks[0]: could not read file %q", "missing.star")},
+			{Filter: "kind==invalid", File: "good.star", program: goodStar},
+			{Filter: "kind=component", File: "good.star", program: goodStar},
+			{Filter: "kind=component", File: "conditional.star", program: perEntityStar},
+		},
+	})
+	goodComp := &catalog.Component{
+		Metadata: &catalog.Metadata{
+			Name: "healthy",
+			Annotations: map[string]string{
+				"bad.org/url": "https://healthy.example.com",
+			},
+		},
+		Spec: &catalog.ComponentSpec{Type: "service"},
+	}
+	badComp := &catalog.Component{
+		Metadata: &catalog.Metadata{
+			Name: "broken",
+			Annotations: map[string]string{
+				"bad.org/url":    "not-a-valid-url",
+				"bad.org/legacy": "true",
+				"swcat/data-envs": "{invalid json",
+			},
+		},
+		Spec: &catalog.ComponentSpec{Type: "service"},
+	}
+	r.AddEntity(goodComp)
+	r.AddEntity(badComp)
+
+	r.addGeneratedLinks()
+
+	// Healthy component gets all three valid links (annotation + good.star + conditional.star).
+	if len(goodComp.Metadata.Links) != 3 {
+		t.Fatalf("healthy component links = %d, want 3: %#v", len(goodComp.Metadata.Links), goodComp.Metadata.Links)
+	}
+	// Broken component still gets the link from good.star despite its own failures.
+	if len(badComp.Metadata.Links) != 1 || badComp.Metadata.Links[0].Title != "Good" {
+		t.Fatalf("broken component links = %#v, want 1 'Good' link", badComp.Metadata.Links)
+	}
+
+	// Expect 6 distinct warnings:
+	// 1. bad.org/tmpl compile error
+	// 2. missing.star loadErr (once, not per entity)
+	// 3. invalid starlark filter
+	// 4. broken component invalid URL from bad.org/url
+	// 5. broken component invalid legacy JSON from swcat/data-envs
+	// 6. broken component runtime error from conditional.star
+	warnings := r.LinkWarnings()
+	if len(warnings) != 6 {
+		t.Fatalf("len(LinkWarnings) = %d, want 6:\n%s", len(warnings), strings.Join(warnings, "\n"))
 	}
 }
 
@@ -875,7 +976,8 @@ func TestAddGeneratedLinks_StarlarkSkipsNonMatchingEntity(t *testing.T) {
 		Spec:     &catalog.ComponentSpec{Type: "service"},
 	})
 
-	if err := repo.addGeneratedLinks(); err != nil {
-		t.Fatalf("addGeneratedLinks: %v", err)
+	repo.addGeneratedLinks()
+	if len(repo.LinkWarnings()) != 0 {
+		t.Fatalf("unexpected link warnings: %v", repo.LinkWarnings())
 	}
 }

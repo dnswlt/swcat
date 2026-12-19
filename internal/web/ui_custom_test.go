@@ -2,11 +2,15 @@ package web
 
 import (
 	"html/template"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/config"
+	"github.com/dnswlt/swcat/internal/store"
 	"github.com/google/go-cmp/cmp"
 )
 
@@ -203,5 +207,72 @@ func TestNewCustomContentObservation_NoVersion(t *testing.T) {
 	wantMeta := []ccAttr{{Name: "updatedAt", Value: "2026-01-02T03:04:05Z"}}
 	if diff := cmp.Diff(wantMeta, got.Meta); diff != "" {
 		t.Errorf("Meta mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestCustomContentForEntity_ParseErrSurfacesInlineError(t *testing.T) {
+	dir := t.TempDir()
+	swcatYML := `
+ui:
+  annotationBasedContent:
+    my.org/broken-inline:
+      heading: Broken Inline
+      template: "{{ .unterminated"
+    my.org/missing-file:
+      heading: Missing File
+      templateFile: does-not-exist.html
+  statusBasedContent:
+    my.org/broken-status:
+      heading: Broken Status
+      template: "{{ .bad"
+`
+	if err := os.WriteFile(filepath.Join(dir, "swcat.yml"), []byte(swcatYML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := config.Load(store.NewDiskStore(dir), "swcat.yml")
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+
+	entity := &catalog.Component{
+		Metadata: &catalog.Metadata{
+			Annotations: map[string]string{
+				"my.org/broken-inline": `{"a":1}`,
+				"my.org/missing-file":  `{"a":1}`,
+			},
+		},
+	}
+	catalog.CopyStatus(entity, &catalog.Status{
+		Observations: map[string]catalog.Observation{
+			"my.org/broken-status": {Value: []byte(`{"ok":true}`)},
+		},
+	})
+
+	got := customContentForEntity(entity, &bundle.UI)
+	if len(got) != 3 {
+		t.Fatalf("want 3 error sections, got %d: %#v", len(got), got)
+	}
+	byHeading := map[string]*CustomContent{}
+	for _, cc := range got {
+		byHeading[cc.Heading] = cc
+	}
+	for _, tc := range []struct {
+		heading string
+		wantSub string
+	}{
+		{"Broken Inline", "invalid template"},
+		{"Missing File", "does-not-exist.html"},
+		{"Broken Status", "invalid template"},
+	} {
+		cc := byHeading[tc.heading]
+		if cc == nil {
+			t.Fatalf("missing section %q", tc.heading)
+		}
+		if !cc.Open {
+			t.Errorf("%q: expected Open=true on error", tc.heading)
+		}
+		if !strings.Contains(cc.Err, tc.wantSub) {
+			t.Errorf("%q: Err = %q, want substring %q", tc.heading, cc.Err, tc.wantSub)
+		}
 	}
 }

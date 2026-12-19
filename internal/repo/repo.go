@@ -33,6 +33,14 @@ type Repository struct {
 
 	// Repository configuration
 	config Config
+
+	// Non-fatal warnings recorded while generating links.
+	linkWarnings []string
+}
+
+// LinkWarnings returns non-fatal warnings collected while generating links.
+func (r *Repository) LinkWarnings() []string {
+	return r.linkWarnings
 }
 
 // cloneEmpty returns a copy of r with all maps empty, but config etc. preserved.
@@ -856,9 +864,7 @@ func (r *Repository) Validate() error {
 	r.populateRelationships()
 	r.sortReferences()
 
-	if err := r.addGeneratedLinks(); err != nil {
-		return fmt.Errorf("error generating links: %w", err)
-	}
+	r.addGeneratedLinks()
 
 	return nil
 }
