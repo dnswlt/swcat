@@ -186,9 +186,8 @@ func (b *diagramBuilder) edge(src, dst catalog.Entity, dep *extSysPartDep, class
 		info.Label = layout.Label
 		info.Tooltip = layout.Tooltip
 	} else {
-		// The arrow stands for relationships between entities that are not
-		// drawn, so it names what they use.
-		info.Sections = usedSections(dep.rels, src, dst)
+		// The arrow stands for relationships whose endpoints are not all drawn.
+		info.Sections = arrowSections(dep.rels, src, dst)
 	}
 
 	b.meta.Edges[id] = info
@@ -207,49 +206,90 @@ func (d *extSysPartDep) onlyProvides() bool {
 	return len(d.rels) > 0
 }
 
-// usedSection is one section of an arrow's tooltip. It lists the entities of
-// one kind (e.g. APIs) that the arrow's relationships of one kind lead to.
-type usedSection struct {
+// relSection is one section of an arrow's tooltip, matching relationships of
+// one kind whose listed endpoint has the given entity kind.
+type relSection struct {
 	rel   repo.RelationKind
 	kind  catalog.Kind
 	title string
 }
 
-// usedSectionTitles lists the sections of an arrow's tooltip, in order.
-var usedSectionTitles = []usedSection{
+// targetSectionTitles lists the sections for hidden targets on an arrow whose
+// target is collapsed, in order.
+var targetSectionTitles = []relSection{
 	{repo.Uses, catalog.KindAPI, "APIs"},
 	{repo.Uses, catalog.KindComponent, "Components"},
 	{repo.Uses, catalog.KindResource, "Resources"},
 	{repo.Provides, catalog.KindAPI, "Provides"},
 }
 
-// usedSections builds the tooltip sections of an arrow. They list the entities
-// that rels lead to: the APIs consumed, the components and resources depended
-// on, and the APIs provided. Each entity appears once, sorted by name.
-// Entities in drawn are left out, since the diagram already shows them.
-func usedSections(rels []relationship, drawn ...catalog.Entity) []dot.TooltipSection {
-	bySection := map[usedSection][]dot.TooltipItem{}
-	seen := map[usedSection]map[string]bool{}
+// sourceSectionTitles lists the sections for hidden sources on an arrow whose
+// target is already drawn (a System → API arrow at detail=apis), in order.
+// An API typically has few providers and potentially many consumers, so
+// Provided by comes first to keep providers visible within the hover limit.
+var sourceSectionTitles = []relSection{
+	{repo.Provides, catalog.KindComponent, "Provided by"},
+	{repo.Uses, catalog.KindComponent, "Consumed by"},
+	{repo.Uses, catalog.KindResource, "Used by"},
+}
+
+func relFrom(r relationship) catalog.Entity { return r.from }
+func relTo(r relationship) catalog.Entity   { return r.to }
+
+// arrowSections builds the tooltip sections of an arrow whose relationships are
+// collapsed behind a container. When dst is every relationship's own target,
+// the target is already drawn, so it names the hidden sources instead of the
+// targets.
+func arrowSections(rels []relationship, src, dst catalog.Entity) []dot.TooltipSection {
+	if targetDrawn(rels, dst) {
+		return relSections(rels, relFrom, sourceSectionTitles, src, dst)
+	}
+	return relSections(rels, relTo, targetSectionTitles, src, dst)
+}
+
+// targetDrawn reports whether every relationship in rels already ends at dst.
+func targetDrawn(rels []relationship, dst catalog.Entity) bool {
+	if len(rels) == 0 {
+		return false
+	}
+	for _, rel := range rels {
+		if !rel.to.GetRef().Equal(dst.GetRef()) {
+			return false
+		}
+	}
+	return true
+}
+
+// relSections groups the entities picked by end into tooltip sections defined
+// by titles, skipping any entity in drawn. Each entity appears once per
+// section, sorted by name.
+func relSections(rels []relationship, end func(relationship) catalog.Entity, titles []relSection, drawn ...catalog.Entity) []dot.TooltipSection {
+	type key struct {
+		rel  repo.RelationKind
+		kind catalog.Kind
+	}
+	bySection := map[key][]dot.TooltipItem{}
+	seen := map[key]map[string]bool{}
 	drawnRefs := map[string]bool{}
 	for _, e := range drawn {
 		drawnRefs[e.GetRef().String()] = true
 	}
 	for _, rel := range rels {
-		e := rel.to
+		e := end(rel)
 		ref := e.GetRef().String()
-		key := usedSection{rel: rel.kind, kind: e.GetKind()}
-		if drawnRefs[ref] || seen[key][ref] {
+		k := key{rel: rel.kind, kind: e.GetKind()}
+		if drawnRefs[ref] || seen[k][ref] {
 			continue
 		}
-		if seen[key] == nil {
-			seen[key] = map[string]bool{}
+		if seen[k] == nil {
+			seen[k] = map[string]bool{}
 		}
-		seen[key][ref] = true
-		bySection[key] = append(bySection[key], dot.TooltipItem{Ref: ref, Label: e.GetQName()})
+		seen[k][ref] = true
+		bySection[k] = append(bySection[k], dot.TooltipItem{Ref: ref, Label: e.GetQName()})
 	}
 	var sections []dot.TooltipSection
-	for _, st := range usedSectionTitles {
-		items := bySection[usedSection{rel: st.rel, kind: st.kind}]
+	for _, st := range titles {
+		items := bySection[key{rel: st.rel, kind: st.kind}]
 		if len(items) == 0 {
 			continue
 		}

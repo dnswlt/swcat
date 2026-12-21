@@ -99,8 +99,9 @@ relationships it stands for: several arrows between the same pair would be
 indistinguishable once the entities that told them apart are no longer drawn.
 Pairs that depend on each other get an arrow each way, never one arrow for
 both: it would point one way while standing for the other. Its tooltip lists the
-APIs (and other entities) those relationships use, which can be any number. The
-hover tooltip follows the cursor and cannot be entered, so it cuts the list
+APIs (and other entities) those relationships use, which can be any number; an
+arrow ending at a drawn API names the hidden providers and consumers instead.
+The hover tooltip follows the cursor and cannot be entered, so it cuts the list
 short; pinning the edge (a click) opens a second, scrollable tooltip with all of
 them, linked.
 

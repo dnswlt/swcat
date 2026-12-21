@@ -116,6 +116,47 @@ func TestSystemExternalGraph_ProvidesAndUsesShareAnArrow(t *testing.T) {
 	}
 }
 
+// At the APIs level, a System → API arrow names the hidden providers and
+// consumers on the source side, with "Provided by" listed before "Consumed by".
+func TestSystemExternalGraph_DetailAPIsProvidersBeforeConsumers(t *testing.T) {
+	r := providerRepo(t)
+	consumer := &catalog.Component{
+		Metadata: &catalog.Metadata{Name: "comp-consumer"},
+		Spec: &catalog.ComponentSpec{
+			Type: "service", Lifecycle: "prod",
+			Owner:        &catalog.Ref{Name: "owner"},
+			System:       &catalog.Ref{Kind: catalog.KindSystem, Name: "sys-a"},
+			ConsumesAPIs: []*catalog.LabelRef{{Ref: &catalog.Ref{Kind: catalog.KindAPI, Name: "api-b"}}},
+		},
+	}
+	if err := r.AddEntity(consumer); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	for _, sys := range []string{"sys-a", "sys-b"} {
+		res, err := renderer.SystemExternalGraph(context.Background(),
+			r.System(&catalog.Ref{Name: sys}), NewSystemViewOptions(nil, DetailAPIs))
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, ok := edgeIDs(res.Metadata)["system:sys-a -> api:api-b"]
+		if !ok {
+			t.Fatalf("%s: no arrow from sys-a to api-b; got %v", sys, edgeIDs(res.Metadata))
+		}
+		want := []dot.TooltipSection{
+			{Title: "Provided by", Items: []dot.TooltipItem{{Ref: "component:comp-a", Label: "comp-a"}}},
+			{Title: "Consumed by", Items: []dot.TooltipItem{{Ref: "component:comp-consumer", Label: "comp-consumer"}}},
+		}
+		if got := res.Metadata.Edges[id].Sections; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: tooltip sections = %+v, want %+v", sys, got, want)
+		}
+	}
+}
+
 // In the internal views, both ends name the other system in their tooltips.
 func TestSystemInternalGraph_OtherSystemsIncludeProviders(t *testing.T) {
 	r := providerRepo(t)

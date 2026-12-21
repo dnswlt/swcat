@@ -46,6 +46,11 @@
         border-bottom: 1px solid rgba(255, 255, 255, 0.15);
         word-break: break-all;
     }
+    .rich-tooltip .tooltip-title:last-child {
+        padding-bottom: 0;
+        margin-bottom: 0;
+        border-bottom: none;
+    }
     /* The entity's type, right of its name: one word, not worth a row. */
     .rich-tooltip .tooltip-type {
         font-weight: 400;

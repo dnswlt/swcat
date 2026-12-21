@@ -306,6 +306,36 @@ func TestDomainArrowsNameTheirAPIs(t *testing.T) {
 	}
 }
 
+// At the APIs level, arrows ending at a drawn API box name the hidden consumers
+// on the source side, while arrows between collapsed systems still name the
+// hidden targets.
+func TestDetailAPIsArrowsNameConsumers(t *testing.T) {
+	renderer, r := externalRenderer(t, "../../testdata/mutual")
+	res, err := renderer.SystemExternalGraph(context.Background(),
+		r.System(&catalog.Ref{Name: "a"}), NewSystemViewOptions(nil, DetailAPIs))
+	if err != nil {
+		t.Fatalf("SystemExternalGraph failed: %v", err)
+	}
+	got := map[string][]string{}
+	for _, e := range res.Metadata.Edges {
+		got[e.From+" -> "+e.To] = sectionItems(e.Sections)
+	}
+	want := map[string][]string{
+		"system:a -> api:b-api": {"Consumed by: a-service", "Consumed by: a-worker"},
+		"system:b -> api:a-api": {"Consumed by: b-service"},
+		"system:a -> system:b":  {"Components: b-store", "Resources: b-db"},
+		"system:b -> system:a":  {"Components: a-cache", "Resources: a-db"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got arrows %v, want %v", got, want)
+	}
+	for arrow, items := range want {
+		if !slices.Equal(got[arrow], items) {
+			t.Errorf("%s lists %v, want %v", arrow, got[arrow], items)
+		}
+	}
+}
+
 // What the diagram already draws is not listed again: an arrow that ends at an
 // API box does not name that API in its tooltip.
 func TestDrawnEndsAreNotListed(t *testing.T) {
