@@ -70,7 +70,7 @@ func (r *renderer) group(g *Group) {
 		fill, border = g.Fill, g.Border
 	}
 	fmt.Fprintf(r.b, `<rect fill="%s" stroke="%s" x="%s" y="%s" width="%s" height="%s"/>`+"\n",
-		fill, border, num(g.x), num(g.y), num(g.w), num(g.h))
+		html.EscapeString(fill), html.EscapeString(border), num(g.x), num(g.y), num(g.w), num(g.h))
 	if g.Label != "" {
 		// Baseline sits inside the top padding, centered over the box. A group
 		// with nothing in it — every relationship is with the system as a whole
@@ -107,7 +107,7 @@ func (r *renderer) node(n *Node) {
 	}
 	box := func(dx, dy float64) {
 		fmt.Fprintf(r.b, `<rect fill="%s" stroke="%s" x="%s" y="%s" width="%s" height="%s" rx="%s" ry="%s"/>`+"\n",
-			fill, border, num(n.x+dx), num(n.y+dy), num(n.w), num(n.h), num(rad), num(rad))
+			html.EscapeString(fill), html.EscapeString(border), num(n.x+dx), num(n.y+dy), num(n.w), num(n.h), num(rad), num(rad))
 	}
 	if n.Summary != "" {
 		for i := r.st.StackLayers; i > 0; i-- {

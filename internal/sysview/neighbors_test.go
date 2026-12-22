@@ -229,3 +229,24 @@ func TestRenderNeighbors_UniqueIDs(t *testing.T) {
 		}
 	}
 }
+
+// Colors can come from the catalog, so they are escaped like any other text.
+func TestRender_EscapesColors(t *testing.T) {
+	const bad = `red"/><script>`
+	d := neighborDiagram([]int{1}, []int{1}, 1)
+	d.Focal.Fill, d.Focal.Border = bad, bad
+	for _, n := range d.Left {
+		n.Node.Fill = bad
+		for _, l := range n.Links {
+			l.Port.Fill, l.Port.Border = bad, bad
+		}
+	}
+	if svg := string(RenderNeighbors(d, DefaultStyle())); strings.Contains(svg, "<script>") {
+		t.Errorf("color is not escaped:\n%s", svg)
+	}
+	g := diagram([]string{"a"}, []string{"x"}, []string{"a>x"})
+	g.Focal.Fill, g.Focal.Border = bad, bad
+	if svg := string(Render(g, DefaultStyle())); strings.Contains(svg, "<script>") {
+		t.Errorf("color of a group is not escaped:\n%s", svg)
+	}
+}

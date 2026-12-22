@@ -11,6 +11,7 @@ import (
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/dot"
 	"github.com/dnswlt/swcat/internal/testutil"
+	"github.com/google/go-cmp/cmp"
 )
 
 // describe renders neighbors as "name: link, link", with "->" for a link that
@@ -316,5 +317,83 @@ func TestComponentNeighborsGraph_CollapsedLabels(t *testing.T) {
 	count, api := strings.Index(svg, ">4 providers<"), strings.Index(svg, ">wide-api<")
 	if count < 0 || api < count {
 		t.Errorf("count at %d, API name at %d, want both, in this order", count, api)
+	}
+}
+
+// A line stands for all references of both ends, and its tooltip tells them
+// apart: they can be several, and disagree on the version.
+func TestComponentNeighborsGraph_References(t *testing.T) {
+	renderer, r := externalRenderer(t, "../../testdata/references")
+	api := []*catalog.Ref{{Kind: catalog.KindAPI, Name: "versioned-api", Namespace: catalog.DefaultNamespace}}
+
+	tests := []struct {
+		name, focal                 string
+		collapse, collapseConsumers []*catalog.Ref
+		want                        map[string]string // tooltip title -> attributes
+	}{
+		{
+			name: "used", focal: "consumer-both",
+			want: map[string]string{
+				"consumer-both → provider-v1":   "|consumes=v1, v2 · oauth provides=v1",
+				"consumer-both → provider-both": "consumes=v1, v2 · oauth provides=v1, v2",
+			},
+		},
+		{
+			name: "versions differ", focal: "consumer-v2",
+			want: map[string]string{
+				"consumer-v2 → provider-v1":   "consumes=v2 provides=v1",
+				"consumer-v2 → provider-both": "consumes=v2 provides=v1, v2",
+			},
+		},
+		{
+			name: "using", focal: "provider-both",
+			want: map[string]string{
+				"consumer-both → provider-both": "consumes=v1, v2 · oauth provides=v1, v2",
+				"consumer-v2 → provider-both":   "consumes=v2 provides=v1, v2",
+			},
+		},
+		{
+			// The end that stands for many says nothing about versions.
+			name: "collapsed providers", focal: "consumer-both", collapse: api,
+			want: map[string]string{
+				"consumer-both → 2 providers": "consumes=v1, v2 · oauth",
+				"consumer-both → provider-v1": "",
+			},
+		},
+		{
+			name: "collapsed consumers", focal: "provider-both", collapseConsumers: api,
+			want: map[string]string{
+				"2 consumers → provider-both": "provides=v1, v2",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			focal := r.Component(&catalog.Ref{Name: tc.focal})
+			res, err := renderer.ComponentNeighborsGraph(context.Background(), focal,
+				NewNeighborsViewOptions(r, focal, nil, tc.collapse, tc.collapseConsumers))
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkContract(t, res)
+			// Several lines between two components, here one per API, are
+			// separated by "|", in the order of the APIs.
+			lines := map[string][]string{}
+			for i := range len(res.Metadata.Edges) {
+				e := res.Metadata.Edges[fmt.Sprintf("svg-edge-%d", i)]
+				var attrs []string
+				for _, a := range e.Attrs {
+					attrs = append(attrs, a.Key+"="+a.Value)
+				}
+				lines[e.Title] = append(lines[e.Title], strings.Join(attrs, " "))
+			}
+			got := map[string]string{}
+			for title, l := range lines {
+				got[title] = strings.Join(l, "|")
+			}
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("tooltips (-want +got):\n%s", diff)
+			}
+		})
 	}
 }

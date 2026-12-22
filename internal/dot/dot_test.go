@@ -123,3 +123,13 @@ fillcolor="#F3F4F6"
 		t.Fatalf("edge svg-edge-1 metadata mismatch: %+v", e1)
 	}
 }
+
+func TestWriter_AddNode_EscapesColors(t *testing.T) {
+	dw := New(WriterConfig{})
+	dw.Start()
+	dw.AddNode(Node{ID: "x", Layout: NodeLayout{FillColor: `red",URL="javascript:alert(1)`}})
+	dw.End()
+	if ds := dw.Result().DotSource; strings.Contains(ds, `",URL="`) {
+		t.Errorf("color is not escaped:\n%s", ds)
+	}
+}

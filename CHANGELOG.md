@@ -23,6 +23,12 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before
 - Tag and label chips on entity pages link to a search filtered by that tag or
   label, and owner names in entity list tables link to their group page.
 
+### Fixed
+
+- A `swcat/fillcolor` annotation that is not a color name or a 6-digit hex code
+  is ignored. It could break diagrams, or inject scripts and links into them.
+- "Expand APIs" on component pages keeps the other parameters of the URL.
+
 ## [0.21.2] - 2026-12-22
 
 ### Added

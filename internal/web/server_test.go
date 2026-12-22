@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -347,20 +348,23 @@ func TestComponentDetail_NeighborsToggle(t *testing.T) {
 		}
 	}
 
-	// Values that change nothing are the same diagram.
-	sd, err := s.loadStoreData("")
-	if err != nil {
-		t.Fatal(err)
+	// Values that change nothing give the same diagram.
+	diagram := func(query string) string {
+		t.Helper()
+		_, rest, _ := strings.Cut(get(query), `graphviz-svg"`)
+		svg, _, ok := strings.Cut(rest, "</svg>")
+		if !ok {
+			t.Fatalf("GET %q has no diagram", query)
+		}
+		return svg
 	}
-	before := sd.svgCache.Len()
-	get("&collapse=api:wide-api&expand=api:hub-api&expand=not-a-ref&cc=api:own-api")
-	if n := sd.svgCache.Len() - before; n != 0 {
-		t.Errorf("%d new cache entries, want 0", n)
+	if diagram("") != diagram("&collapse=api:wide-api&expand=api:hub-api&expand=not-a-ref&cc=api:own-api") {
+		t.Error("params that change nothing change the diagram")
 	}
 }
 
 // A param one view ignores must not make it render and cache the same diagram
-// again: the internal view ignores s= and detail=, the external one labels=.
+// again: the internal view ignores s= and detail=.
 func TestSystemDetail_CacheKeyHasOnlyParamsTheViewUses(t *testing.T) {
 	s := newTestServer(t, store.NewDiskStore("../../testdata/test1"))
 	h := s.Handler()
@@ -384,17 +388,37 @@ func TestSystemDetail_CacheKeyHasOnlyParamsTheViewUses(t *testing.T) {
 	if n := fr.calls.Load(); n != 2 {
 		t.Errorf("internal view without labels: dot calls = %d, want 2", n)
 	}
+}
 
-	// The external view is laid out in process, so count cache entries.
-	sd, err := s.loadStoreData("")
+// Views that are laid out in process are cheap to render, so they leave the
+// cache to those that need dot.
+func TestInProcessViewsAreNotCached(t *testing.T) {
+	s := newTestServer(t, store.NewDiskStore("../../testdata/mutual"))
+	h := s.Handler()
+	data, err := s.loadStoreData("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := sd.svgCache.Len()
-	get("?detail=apis")
-	get("?detail=apis&labels=off")
-	if n := sd.svgCache.Len() - before; n != 1 {
-		t.Errorf("external view: %d new cache entries, want 1", n)
+	fr := s.dotRunner.(*fakeRunner)
+	for _, tc := range []struct {
+		path string
+		want int // cached diagrams, and dot calls, after all requests so far
+	}{
+		{"/ui/systems/a?view=external", 0},
+		{"/ui/systems/a?view=external&detail=systems", 0},
+		{"/ui/domains/left?view=external", 0},
+		{"/ui/components/a-service?view=neighbors", 0},
+		{"/ui/systems/a?view=internal", 1},
+		{"/ui/components/a-service", 2},
+	} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s: status = %d", tc.path, rr.Code)
+		}
+		if cached, calls := data.svgCache.Len(), int(fr.calls.Load()); cached != tc.want || calls != tc.want {
+			t.Errorf("after GET %s: %d cached diagrams, %d dot calls, want %d", tc.path, cached, calls, tc.want)
+		}
 	}
 }
 
@@ -1570,13 +1594,35 @@ func TestExpandOptions(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []opt
-			for _, o := range expandOptions("/ui/components/x", tc.provided, tc.consumed, tc.expanded) {
+			r := httptest.NewRequest(http.MethodGet, "/ui/components/x", nil)
+			for _, o := range expandOptions(r, tc.provided, tc.consumed, tc.expanded) {
 				got = append(got, opt{o.Name, o.Href, o.Active})
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("got  %v\nwant %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// The params of the neighbors view survive a change of the expanded APIs, which
+// belong to the details view, and the other way round.
+func TestExpandOptions_KeepsOtherParams(t *testing.T) {
+	refs := []*catalog.Ref{{Kind: catalog.KindAPI, Name: "p"}}
+	r := httptest.NewRequest(http.MethodGet,
+		"/ui/ref/v1/-/components/x?view=details&e=api:old&expand=api:a&collapse=api:b&cc=api:c&cc=api:d", nil)
+	const others = "cc=api%3Ac&cc=api%3Ad&collapse=api%3Ab"
+	want := map[string]string{
+		"None":     "/ui/ref/v1/-/components/x?" + others + "&expand=api%3Aa&view=details",
+		"Provided": "/ui/ref/v1/-/components/x?" + others + "&e=api%3Ap&expand=api%3Aa&view=details",
+		"All":      "/ui/ref/v1/-/components/x?" + others + "&e=api%3Ap&expand=api%3Aa&view=details",
+	}
+	got := map[string]string{}
+	for _, o := range expandOptions(r, refs, nil, nil) {
+		got[o.Name] = o.Href
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("got  %v\nwant %v", got, want)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/dot"
@@ -70,6 +71,17 @@ func NewNeighborsViewOptions(r *repo.Repository, c *catalog.Component, expand, c
 	return opts
 }
 
+// refsTo returns those of refs that are to the given entity.
+func refsTo(refs []*catalog.LabelRef, to *catalog.Ref) []*catalog.LabelRef {
+	var out []*catalog.LabelRef
+	for _, r := range refs {
+		if r.Ref.Equal(to) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // othersThan returns refs without those to c and without duplicates.
 func othersThan(c *catalog.Component, refs []*catalog.LabelRef) []*catalog.LabelRef {
 	var out []*catalog.LabelRef
@@ -130,7 +142,11 @@ type neighborLink struct {
 	// toFocal says that the neighbor uses the component, rather than the other
 	// way round.
 	toFocal bool
-	ref     *catalog.LabelRef // the reference of the end that uses the other
+	// uses are the references of the end that uses the other, and provides, for
+	// an API, those of the end that provides it. An API can have several, such as
+	// one per version during a migration; a dependsOn has one. They are empty for
+	// the end that is a collapsed box, which stands for many.
+	uses, provides []*catalog.LabelRef
 }
 
 // componentNeighbor is an entity directly connected to a component, with all
@@ -199,11 +215,6 @@ func (r *render) collectComponentNeighbors(c *catalog.Component, opts *Neighbors
 			byRef[ref] = n
 			neighbors = append(neighbors, n)
 		}
-		for _, l := range n.links {
-			if l.api == link.api && l.toFocal == link.toFocal {
-				return // the same reference, listed twice
-			}
-		}
 		n.links = append(n.links, link)
 	}
 
@@ -226,12 +237,16 @@ func (r *render) collectComponentNeighbors(c *catalog.Component, opts *Neighbors
 			continue
 		}
 		addAPI(api)
+		provides := refsTo(c.Spec.ProvidesAPIs, a.Ref)
 		if collapsesConsumers[a.Ref.String()] {
-			addCollapsed(neighborLink{api: api, toFocal: true}, consumers)
+			addCollapsed(neighborLink{api: api, toFocal: true, provides: provides}, consumers)
 			continue
 		}
 		for _, consumer := range consumers {
-			add(r.repo.Entity(consumer.Ref), neighborLink{api: api, toFocal: true, ref: consumer})
+			add(r.repo.Entity(consumer.Ref), neighborLink{
+				api: api, toFocal: true,
+				uses: refsTo(api.GetConsumers(), consumer.Ref), provides: provides,
+			})
 		}
 	}
 	// The loose ones are drawn below the others, so they are numbered after them.
@@ -245,26 +260,29 @@ func (r *render) collectComponentNeighbors(c *catalog.Component, opts *Neighbors
 			continue
 		}
 		seen[a.Ref.String()] = true
+		uses := refsTo(c.Spec.ConsumesAPIs, a.Ref)
 		providers := othersThan(c, api.GetProviders())
 		switch {
 		case collapsesProviders[a.Ref.String()]:
 			addAPI(api)
-			addCollapsed(neighborLink{api: api, ref: a}, providers)
+			addCollapsed(neighborLink{api: api, uses: uses}, providers)
 		case len(providers) > 0:
 			addAPI(api)
 			for _, provider := range providers {
-				add(r.repo.Entity(provider.Ref), neighborLink{api: api, ref: a})
+				add(r.repo.Entity(provider.Ref), neighborLink{
+					api: api, uses: uses, provides: refsTo(api.GetProviders(), provider.Ref),
+				})
 			}
 		case len(api.GetProviders()) == 0:
 			// It takes the place of the component that provides it.
-			add(api, neighborLink{api: api, ref: a})
+			add(api, neighborLink{api: api, uses: uses})
 		}
 	}
 	for _, d := range othersThan(c, c.GetDependents()) {
-		add(r.repo.Entity(d.Ref), neighborLink{toFocal: true, ref: d})
+		add(r.repo.Entity(d.Ref), neighborLink{toFocal: true, uses: []*catalog.LabelRef{d}})
 	}
 	for _, d := range othersThan(c, c.Spec.DependsOn) {
-		add(r.repo.Entity(d.Ref), neighborLink{ref: d})
+		add(r.repo.Entity(d.Ref), neighborLink{uses: []*catalog.LabelRef{d}})
 	}
 
 	// Links and neighbors are ordered by the number of their API, so that equal
@@ -488,6 +506,35 @@ func (b *diagramBuilder) collapsedNode(focal *catalog.Component, n *componentNei
 	}
 }
 
+// refsAttr returns a tooltip attribute that lists the versions, labels and other
+// attributes of refs, such as "v1, v2 · oauth", or none if they have no such thing.
+func (r *render) refsAttr(key string, refs []*catalog.LabelRef) []dot.TooltipAttr {
+	var values []string
+	for _, ref := range refs {
+		var parts []string
+		if v, ok := ref.GetAttr(catalog.VersionAttrKey); ok {
+			parts = append(parts, v)
+		}
+		_, attrs := r.edgeLabelTooltipAttrs(ref)
+		for _, a := range attrs {
+			switch a.Key {
+			case catalog.VersionAttrKey: // comes first
+			case "label":
+				parts = append(parts, a.Value)
+			default:
+				parts = append(parts, a.Key+": "+a.Value)
+			}
+		}
+		if len(parts) > 0 {
+			values = append(values, strings.Join(parts, " · "))
+		}
+	}
+	if len(values) == 0 {
+		return nil
+	}
+	return []dot.TooltipAttr{{Key: key, Value: strings.Join(values, ", ")}}
+}
+
 // neighborLinkInfo describes a link in the direction of use, like the arrows of
 // other views: from the consumer or dependent to what it uses. node is the box
 // of the neighbor.
@@ -499,8 +546,13 @@ func (r *render) neighborLinkInfo(focal *catalog.Component, n *componentNeighbor
 		fromName, toName = toName, fromName
 	}
 	info := &dot.EdgeInfo{From: from, To: to, Tooltip: dot.Tooltip{Title: fromName + " → " + toName}}
-	if l.ref != nil {
-		_, info.Attrs = r.edgeLabelTooltipAttrs(l.ref)
+	if l.api == nil {
+		_, info.Attrs = r.edgeLabelTooltipAttrs(l.uses[0])
+	} else {
+		// Both ends say what they mean by the API. They can disagree, such as on
+		// its version, so the tooltip says who says what.
+		info.Attrs = append(info.Attrs, r.refsAttr("consumes", l.uses)...)
+		info.Attrs = append(info.Attrs, r.refsAttr("provides", l.provides)...)
 	}
 	if l.api != nil && l.api.GetRef().String() != node.ID {
 		info.Sections = append(info.Sections, apiSection(l.api))

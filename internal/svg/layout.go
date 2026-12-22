@@ -30,8 +30,9 @@ const (
 const componentColor = "#D2E5EF"
 
 func (r *render) fillColor(e catalog.Entity) string {
-	if c, ok := e.GetMetadata().Annotations[catalog.AnnotFillColor]; ok {
-		// explicit annotation overrides everything
+	if c, ok := e.GetMetadata().Annotations[catalog.AnnotFillColor]; ok && colorStringRegex.MatchString(c) {
+		// An explicit annotation overrides everything. Anything but a color is
+		// ignored: it would break the diagram, or inject markup into it.
 		return c
 	}
 

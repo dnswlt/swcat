@@ -138,3 +138,24 @@ func TestRenderer_stereotypeLabels(t *testing.T) {
 		})
 	}
 }
+
+// The color of an annotation ends up in SVG and dot source, so nothing but a
+// color may get there.
+func TestRenderer_fillColorAnnotation(t *testing.T) {
+	r := &render{Renderer: &Renderer{}}
+	for value, want := range map[string]string{
+		"red":                             "red",
+		"#A1b2C3":                         "#A1b2C3",
+		"":                                componentColor,
+		"#12345":                          componentColor,
+		"red\n":                           componentColor,
+		`red"/><script>alert(1)</script>`: componentColor,
+		`red",URL="javascript:alert(1)`:   componentColor,
+	} {
+		c := newComponent("c", "s")
+		c.Metadata.Annotations = map[string]string{catalog.AnnotFillColor: value}
+		if got := r.fillColor(c); got != want {
+			t.Errorf("fillColor with annotation %q = %q, want %q", value, got, want)
+		}
+	}
+}

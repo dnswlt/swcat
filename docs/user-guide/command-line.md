@@ -55,7 +55,7 @@ pages of the features that use them.
 |---|---|---|
 | `-dot-timeout` | `10s` | Maximum time to wait for graphviz `dot` to render a diagram. |
 | `-dot-streaming` | `true` on Windows, else `false` | Keep one `dot` process running instead of starting one per diagram. Use it where starting processes is slow. |
-| `-svg-cache-size` | `1024` | Number of rendered diagrams to keep in memory. |
+| `-svg-cache-size` | `1024` | Number of diagrams rendered by graphviz to keep in memory. |
 
 ## Embedded documents
 

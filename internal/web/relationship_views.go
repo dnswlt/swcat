@@ -11,7 +11,6 @@ import (
 	"log"
 	"maps"
 	"net/http"
-	"net/url"
 	"slices"
 
 	"github.com/dnswlt/swcat/internal/catalog"
@@ -59,13 +58,16 @@ type svgTab struct {
 }
 
 // diagramView is one of the views a page can show of an entity's
-// relationships: what it is cached under, how it is rendered, and the controls
-// the page shows for it. Each view is built from only the params it uses, and
-// keyed by them, so that a param the view ignores cannot cache the same
-// diagram twice.
+// relationships: what it is cached under, if it is, how it is rendered, and the
+// controls the page shows for it. Each view is built from only the params it
+// uses, and keyed by them, so that a param the view ignores cannot cache the
+// same diagram twice.
 type diagramView struct {
-	name     string // the view= param that selects it, one of tabs
-	tabs     []viewTab
+	name string // the view= param that selects it, one of tabs
+	tabs []viewTab
+	// cacheKey is empty for a view that is not cached. Only those that need
+	// graphviz are: sysview takes about a millisecond at most, so its diagrams
+	// would only evict the expensive ones.
 	cacheKey string
 	render   func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error)
 	params   map[string]any // the view's controls, for relationships_svg.html
@@ -89,8 +91,11 @@ var (
 // views. It returns the diagram, or nil if it failed and has written the error
 // response.
 func (s *Server) addDiagramView(w http.ResponseWriter, r *http.Request, data *storeData, view diagramView, params map[string]any) *svg.Result {
-	svgResult, ok := data.lookupSVG(view.cacheKey)
-	if !ok {
+	var svgResult *svg.Result
+	if view.cacheKey != "" {
+		svgResult, _ = data.lookupSVG(view.cacheKey)
+	}
+	if svgResult == nil {
 		ctx, cancel := s.withDotTimeout(r.Context())
 		defer cancel()
 		var err error
@@ -100,7 +105,9 @@ func (s *Server) addDiagramView(w http.ResponseWriter, r *http.Request, data *st
 			log.Printf("Failed to render SVG: %v", err)
 			return nil
 		}
-		data.storeSVG(view.cacheKey, svgResult)
+		if view.cacheKey != "" {
+			data.storeSVG(view.cacheKey, svgResult)
+		}
 	}
 	maps.Copy(params, view.params)
 	var tabs []svgTab
@@ -168,9 +175,8 @@ func systemExternalView(r *http.Request, rp *repo.Repository, system *catalog.Sy
 	detail := svg.ParseDetailLevel(r.URL.Query().Get("detail"), svg.DetailAPIs)
 	opts := svg.NewSystemViewOptions(parseSelection(r, catalog.KindSystem), detail)
 	return diagramView{
-		name:     "external",
-		tabs:     containerTabs,
-		cacheKey: fmt.Sprintf("%s?s=%s&d=%s", system.GetRef(), refsKey(opts.SelectedSystems), opts.Detail),
+		name: "external",
+		tabs: containerTabs,
 		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
 			return rd.SystemExternalGraph(ctx, system, opts)
 		},
@@ -256,9 +262,8 @@ func domainExternalView(r *http.Request, rp *repo.Repository, domain *catalog.Do
 	detail := svg.ParseDetailLevel(r.URL.Query().Get("detail"), svg.DetailSystems)
 	opts := svg.NewDomainViewOptions(parseSelection(r, catalog.KindDomain), detail)
 	return diagramView{
-		name:     "external",
-		tabs:     containerTabs,
-		cacheKey: fmt.Sprintf("%s?s=%s&d=%s", domain.GetRef(), refsKey(opts.SelectedDomains), opts.Detail),
+		name: "external",
+		tabs: containerTabs,
 		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
 			return rd.DomainExternalGraph(ctx, domain, opts)
 		},
@@ -286,10 +291,9 @@ func domainInternalView(domain *catalog.Domain) diagramView {
 }
 
 // componentDetailsView is a component with everything it refers to: its owner,
-// system and subcomponents, its APIs as boxes, and its dependencies. baseURL is
-// the URL of the component. Its params:
+// system and subcomponents, its APIs as boxes, and its dependencies. Its params:
 // - e= (expand): APIs to show with their consumers and providers
-func componentDetailsView(r *http.Request, component *catalog.Component, baseURL string) diagramView {
+func componentDetailsView(r *http.Request, component *catalog.Component) diagramView {
 	expanded := parseRefs(r, "e", catalog.KindAPI)
 	apiRefs := func(refs []*catalog.LabelRef) []*catalog.Ref {
 		out := make([]*catalog.Ref, len(refs))
@@ -306,7 +310,7 @@ func componentDetailsView(r *http.Request, component *catalog.Component, baseURL
 			return rd.ComponentGraph(ctx, component, &svg.ComponentViewOptions{ExpandedAPIs: expanded})
 		},
 		params: map[string]any{
-			"ExpandOptions": expandOptions(baseURL,
+			"ExpandOptions": expandOptions(r,
 				apiRefs(component.Spec.ProvidesAPIs), apiRefs(component.Spec.ConsumesAPIs), expanded),
 		},
 	}
@@ -334,8 +338,6 @@ func componentNeighborsView(r *http.Request, rp *repo.Repository, component *cat
 	return diagramView{
 		name: "neighbors",
 		tabs: componentTabs,
-		cacheKey: fmt.Sprintf("%s?n=true&p=%s&c=%s", component.GetRef(),
-			refsKey(opts.CollapseProviders), refsKey(opts.CollapseConsumers)),
 		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
 			return rd.ComponentNeighborsGraph(ctx, component, opts)
 		},
@@ -346,20 +348,21 @@ func componentNeighborsView(r *http.Request, rp *repo.Repository, component *cat
 // expandOptions offers the sets of APIs a component page can expand at once:
 // none, the provided ones, the consumed ones, or all of them. Each option
 // replaces the e= list, so shift-clicking a single API still adjusts it from
-// there. "Provided" and "Consumed" are left out for a component that has no API
+// there, and keeps all other params, which hold the state of the other views.
+// "Provided" and "Consumed" are left out for a component that has no API
 // on that side, where they would do what "None" does; "All" is always offered.
 // An option is active if exactly its APIs are expanded, which can make two of
 // them active at once: "Consumed" and "All" for a component that provides no
 // API, or that consumes every API it provides.
-func expandOptions(baseURL string, provided, consumed, expanded []*catalog.Ref) []linkOption {
+func expandOptions(r *http.Request, provided, consumed, expanded []*catalog.Ref) []linkOption {
 	if len(provided) == 0 && len(consumed) == 0 {
 		return nil
 	}
 	set := func(refs ...[]*catalog.Ref) map[string]bool {
 		m := map[string]bool{}
 		for _, rs := range refs {
-			for _, r := range rs {
-				m[r.String()] = true
+			for _, ref := range rs {
+				m[ref.String()] = true
 			}
 		}
 		return m
@@ -373,12 +376,7 @@ func expandOptions(baseURL string, provided, consumed, expanded []*catalog.Ref) 
 		}
 	}
 	option := func(name string, apis map[string]bool) linkOption {
-		refs := slices.Sorted(maps.Keys(apis))
-		vals := url.Values{"e": refs}
-		href := baseURL
-		if len(refs) > 0 {
-			href += "?" + vals.Encode()
-		}
+		href := setQueryValues(r, "e", slices.Sorted(maps.Keys(apis))).RequestURI()
 		return linkOption{Name: name, Href: href, Active: maps.Equal(apis, current)}
 	}
 

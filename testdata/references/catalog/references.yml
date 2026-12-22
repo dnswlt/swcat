@@ -1,0 +1,102 @@
+# References that say more than what they refer to: several to the same entity, and
+# versions on which the two ends of an API do not agree.
+apiVersion: swcat/v1alpha1
+kind: Group
+metadata:
+  name: team
+spec:
+  type: team
+  profile:
+    displayName: Team
+---
+apiVersion: swcat/v1alpha1
+kind: Domain
+metadata:
+  name: dom
+spec:
+  owner: team
+---
+apiVersion: swcat/v1alpha1
+kind: System
+metadata:
+  name: main
+spec:
+  owner: team
+  domain: dom
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: versioned-api
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main
+  versions:
+  - version: v1
+    lifecycle: production
+  - version: v2
+    lifecycle: production
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: plain-api
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: provider-v1
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+  - versioned-api @v1
+  - plain-api
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: provider-both
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+  - versioned-api @v1
+  - versioned-api @v2
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: consumer-both
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  consumesApis:
+  - versioned-api @v1
+  - versioned-api @v2 "oauth"
+  - plain-api
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: consumer-v2
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  consumesApis:
+  - versioned-api @v2

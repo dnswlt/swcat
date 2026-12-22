@@ -455,7 +455,7 @@ func (dw *Writer) AddNode(node Node) {
 	borderColor := node.BorderColor()
 
 	fmt.Fprintf(dw.w, `"%s"[id="%s",label=<%s>,color="%s",fillcolor="%s",shape="%s",style="%s",class="clickable-node"]`,
-		node.ID, node.ID, label, borderColor, fillColor, node.dotShape(), node.dotStyle())
+		node.ID, node.ID, label, escLabel(borderColor), escLabel(fillColor), node.dotShape(), node.dotStyle())
 	fmt.Fprintln(dw.w)
 	dw.nodeInfo[node.ID] = &NodeInfo{
 		Label:   node.Label(),

@@ -769,17 +769,11 @@ func (s *Server) serveComponent(w http.ResponseWriter, r *http.Request, componen
 		"PageTitle": component.GetQName(),
 	}
 
-	componentURL, err := toURLWithContext(r.Context(), component)
-	if err != nil {
-		http.Error(w, "Failed to build component URL", http.StatusInternalServerError)
-		log.Printf("Failed to build component URL: %v", err)
-		return
-	}
 	var view diagramView
 	if r.URL.Query().Get("view") == "neighbors" {
 		view = componentNeighborsView(r, data.repo, component)
 	} else {
-		view = componentDetailsView(r, component, componentURL)
+		view = componentDetailsView(r, component)
 	}
 	svgResult := s.addDiagramView(w, r, data, view, params)
 	if svgResult == nil {

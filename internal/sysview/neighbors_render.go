@@ -103,7 +103,7 @@ func (r *renderer) port(p *Port) {
 	fmt.Fprintf(r.b, `<g id="%s" class="api-port" data-api="%s"%s>`+"\n",
 		html.EscapeString(p.ID), html.EscapeString(p.Ref), toggleAttr(p.Toggle))
 	fmt.Fprintf(r.b, `<rect fill="%s" stroke="%s" x="%s" y="%s" width="%s" height="%s" rx="2" ry="2"/>`+"\n",
-		p.Fill, p.Border, num(p.x-p.w/2), num(p.y-h/2), num(p.w), num(h))
+		html.EscapeString(p.Fill), html.EscapeString(p.Border), num(p.x-p.w/2), num(p.y-h/2), num(p.w), num(h))
 	fmt.Fprintf(r.b, `<text text-anchor="middle" x="%s" y="%s" font-size="%s">%s</text>`+"\n",
 		num(p.x), num(p.y+r.st.PortFontSize*0.36), num(r.st.PortFontSize), html.EscapeString(p.Label))
 	r.b.WriteString("</g>\n")
