@@ -1,5 +1,6 @@
 import './style.css'; // Make sure Tailwind CSS gets included by vite.
 import './custom-content.css';
+import './markdown.css';
 
 // Self-hosted Noto Sans, latin + latin-ext only. Used solely by the SVG graph
 // (via .graphviz-svg text) — node labels render at 400, edge labels at 400

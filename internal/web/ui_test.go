@@ -403,17 +403,74 @@ func TestApplyMagicLinksWithRepo(t *testing.T) {
 func TestMarkdownWithMagicLinks(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("no namespace", func(t *testing.T) {
-		input := "Please see component:my-comp for details."
-		want := "<p>Please see <a href=\"/ui/components/my-comp\">component:my-comp</a> for details.</p>\n"
-		got, err := markdownWithMagicLinks(ctx, input)
-		if err != nil {
-			t.Fatalf("markdownWithMagicLinks() error: %v", err)
-		}
-		if string(got) != want {
-			t.Errorf("markdownWithMagicLinks() = %q, want %q", string(got), want)
-		}
-	})
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "magic link stays in same tab",
+			input: "Please see component:my-comp for details.",
+			want:  "<p>Please see <a href=\"/ui/components/my-comp\">component:my-comp</a> for details.</p>\n",
+		},
+		{
+			name:  "external https link opens in new tab",
+			input: "See [docs](https://example.com/docs).",
+			want:  "<p>See <a href=\"https://example.com/docs\" target=\"_blank\" rel=\"noopener noreferrer\">docs</a>.</p>\n",
+		},
+		{
+			name:  "external http link opens in new tab",
+			input: "See [docs](http://example.com).",
+			want:  "<p>See <a href=\"http://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">docs</a>.</p>\n",
+		},
+		{
+			name:  "external reference link opens in new tab",
+			input: "See [docs][1].\n\n[1]: https://example.com/ref",
+			want:  "<p>See <a href=\"https://example.com/ref\" target=\"_blank\" rel=\"noopener noreferrer\">docs</a>.</p>\n",
+		},
+		{
+			name:  "external autolink opens in new tab",
+			input: "Visit <https://example.com>.",
+			want:  "<p>Visit <a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">https://example.com</a>.</p>\n",
+		},
+		{
+			name:  "bare url linkified by GFM opens in new tab",
+			input: "Visit https://example.com/status for updates.",
+			want:  "<p>Visit <a href=\"https://example.com/status\" target=\"_blank\" rel=\"noopener noreferrer\">https://example.com/status</a> for updates.</p>\n",
+		},
+		{
+			name:  "GFM table renders",
+			input: "| A | B |\n| --- | --- |\n| 1 | 2 |",
+			want:  "<table>\n<thead>\n<tr>\n<th>A</th>\n<th>B</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n<td>2</td>\n</tr>\n</tbody>\n</table>\n",
+		},
+		{
+			name:  "relative link stays in same tab",
+			input: "See [overview](/ui/systems/foo) or [section](#details).",
+			want:  "<p>See <a href=\"/ui/systems/foo\">overview</a> or <a href=\"#details\">section</a>.</p>\n",
+		},
+		{
+			name:  "mailto and email autolink stay without target blank",
+			input: "Email [team](mailto:team@example.com) or <team@example.com>.",
+			want:  "<p>Email <a href=\"mailto:team@example.com\">team</a> or <a href=\"mailto:team@example.com\">team@example.com</a>.</p>\n",
+		},
+		{
+			name:  "mixed magic link and external link",
+			input: "Used by component:my-comp; see [runbook](https://wiki.example.com).",
+			want:  "<p>Used by <a href=\"/ui/components/my-comp\">component:my-comp</a>; see <a href=\"https://wiki.example.com\" target=\"_blank\" rel=\"noopener noreferrer\">runbook</a>.</p>\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := markdownWithMagicLinks(ctx, tt.input)
+			if err != nil {
+				t.Fatalf("markdownWithMagicLinks() error: %v", err)
+			}
+			if string(got) != tt.want {
+				t.Errorf("markdownWithMagicLinks() = %q, want %q", string(got), tt.want)
+			}
+		})
+	}
 }
 
 func TestExtractEntityRefFromURL(t *testing.T) {

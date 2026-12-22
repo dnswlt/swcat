@@ -22,9 +22,19 @@ The valid `metadata` fields are the following:
 
 * `title` - *optional* - A display name of the entity, used in certain places in the UI.
 
-* `description` - *optional* - A short description of the entity (one or a few lines max.)
-    Do not use this field to document a component, API, etc. in detail, but use
-    the `links` field to reference external documentation.
+* `description` - *optional* - A description of the entity, shown on its
+    detail page. For in-depth documentation of a component, API, etc., use the
+    `links` field to reference it.
+
+    The description is rendered as
+    [GitHub Flavored Markdown](https://github.github.com/gfm/): besides the
+    usual emphasis, lists, links and code, it supports tables, task lists,
+    strikethrough, and bare URLs, which become links. Raw HTML is not
+    rendered. Links to other sites open in a new tab.
+
+    Entity references such as `system:payments` or `component:my-ns/checkout`
+    become links to that entity's page, provided the entity exists in the
+    catalog.
 
 * `labels` - *optional* - User-specified key/value pairs
     that are displayed as small chips in the swcat UI entity detail view and

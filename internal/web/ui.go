@@ -16,6 +16,11 @@ import (
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/repo"
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 var (
@@ -586,10 +591,55 @@ func (ns *NavBar) SetActive(requestURI string) *NavBar {
 	return ns
 }
 
+var markdownConverter = goldmark.New(
+	goldmark.WithExtensions(extension.GFM),
+	goldmark.WithParserOptions(
+		parser.WithASTTransformers(
+			util.Prioritized(externalLinkTransformer{}, 500),
+		),
+	),
+)
+
+type externalLinkTransformer struct{}
+
+func (externalLinkTransformer) Transform(doc *ast.Document, reader text.Reader, _ parser.Context) {
+	source := reader.Source()
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		var dest string
+		switch link := n.(type) {
+		case *ast.Link:
+			dest = string(link.Destination)
+		case *ast.AutoLink:
+			if link.AutoLinkType != ast.AutoLinkURL {
+				return ast.WalkContinue, nil
+			}
+			dest = string(link.URL(source))
+		default:
+			return ast.WalkContinue, nil
+		}
+		if isExternalURL(dest) {
+			n.SetAttributeString("target", "_blank")
+			n.SetAttributeString("rel", "noopener noreferrer")
+		}
+		return ast.WalkContinue, nil
+	})
+}
+
+func isExternalURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	return u.Scheme == "http" || u.Scheme == "https" || (u.Scheme == "" && u.Host != "")
+}
+
 // markdown converts the given markdown string to HTML.
 func markdown(input string) (template.HTML, error) {
 	var buf bytes.Buffer
-	if err := goldmark.Convert([]byte(input), &buf); err != nil {
+	if err := markdownConverter.Convert([]byte(input), &buf); err != nil {
 		return "", fmt.Errorf("failed to process markdown: %v", err)
 	}
 	return template.HTML(buf.String()), nil

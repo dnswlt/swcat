@@ -2,7 +2,59 @@ apiVersion: swcat/v1
 kind: Domain
 metadata:
   name: payments
-  description: Services for handling flight purchases.
+  description: |
+    Services for handling flight purchases across system:credit-card-payments and
+    system:digital-wallet-payments. See the [PCI DSS guidelines](https://www.pcisecuritystandards.org/)
+    for compliance requirements.
+
+    Includes:
+
+    * Card authorization and settlement
+    * Digital wallet integration (PayPal, Apple Pay)
+    * Fraud screening and audit logging
+
+    > All payment endpoints must be idempotent and never log raw PANs or CVVs.
+    > When in doubt, fail closed and page `payments-owner`.
+
+    ## Checkout flow
+
+    1. Validate the booking total and currency.
+    2. Authorize funds via the selected payment method:
+       1. Look up the customer's payment token.
+       2. Submit the authorization request to the processor:
+          * Retry transient `5xx` responses with exponential backoff.
+          * Surface hard declines immediately to the caller.
+       3. Persist the authorization ID in the ledger.
+    3. Emit an audit event once the booking is confirmed.
+
+    ## Payment methods
+
+    | Method | System | Settlement | Max retries |
+    | --- | --- | --- | ---: |
+    | Credit card | system:credit-card-payments | T+2 days | 3 |
+    | PayPal | system:digital-wallet-payments | Instant | 2 |
+    | Apple Pay | system:digital-wallet-payments | T+1 day | 2 |
+
+    ## Rollout checklist
+
+    - [x] Tokenize stored cards with the processor's vault.
+
+    - [ ] Enable 3-D Secure for EU cards:
+      - [x] Frictionless flow
+      - [ ] Challenge flow
+
+    - [ ] Retire the legacy settlement batch. Migration status:
+      https://grafana.example.com/d/payments-settlement/settlement-batch-migration-status-by-region?orgId=1&from=now-30d&to=now&var-region=eu-central-1&var-processor=all
+
+    ## Example authorization payload
+
+    ```json
+    {
+      "bookingId": "FL-2026-98412",
+      "amount": { "value": "249.00", "currency": "EUR" },
+      "idempotencyKey": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+    }
+    ```
 spec:
   owner: payments-owner
 ---

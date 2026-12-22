@@ -37,8 +37,10 @@ first. `-base-dir .` serves both from disk during development.
 
 Go `html/template` + HTMX + vanilla JS. No component framework.
 
-- Tailwind utilities go in the markup. `web/style.css` is only for markup we do
-  not control: graphviz's SVG output and elements JS creates (`#rich-tooltip`).
+- Tailwind utilities go in the markup. Stylesheets are only for markup we do
+  not control: `web/style.css` for graphviz's SVG output and elements JS creates
+  (`#rich-tooltip`), `web/markdown.css` for rendered Markdown (`.markdown`), and
+  `web/custom-content.css` for user-defined custom content.
   Repeat utilities rather than adding component classes; extract a template
   partial if the duplication becomes real.
 - Tailwind scans `templates/`, so a new utility class needs `make build-web`.

@@ -7,6 +7,18 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+### Added
+
+- Entity descriptions support GitHub Flavored Markdown: tables, task lists,
+  strikethrough, and bare URLs turned into links.
+
+### Changed
+
+- Entity descriptions are rendered more compactly: headings stay smaller than
+  the entity title, and lists, paragraphs and code blocks are spaced more
+  tightly.
+- Links in descriptions that point outside swcat open in a new tab.
+
 ## [0.21.1] - 2026-12-22
 
 ### Changed
