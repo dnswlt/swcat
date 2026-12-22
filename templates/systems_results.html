@@ -27,12 +27,16 @@
                         {{ .Spec.Domain.QName }}
                     </a>
                 </td>
-                <td class="px-4 py-2">{{ .Spec.Owner.QName }}</td>
+                <td class="px-4 py-2">
+                    <a href="{{ .Spec.Owner | toURL }}" class="text-blue-600 hover:underline">
+                        {{ .Spec.Owner.QName }}
+                    </a>
+                </td>
             </tr>
             {{- end }}
             {{- else }}
             <tr>
-                <td colspan="3" class="px-4 py-2 text-center text-gray-500">
+                <td colspan="4" class="px-4 py-2 text-center text-gray-500">
                     No systems found
                 </td>
             </tr>

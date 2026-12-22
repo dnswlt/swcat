@@ -11,6 +11,11 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before
 - Quick find (`/` or the navbar "Jump to…" button) opens a keyboard-navigable
   dialog to jump directly to any entity by name.
 
+### Changed
+
+- Tag and label chips on entity pages link to a search filtered by that tag or
+  label, and owner names in entity list tables link to their group page.
+
 ## [0.21.2] - 2026-12-22
 
 ### Added

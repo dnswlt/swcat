@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/repo"
@@ -328,6 +329,38 @@ func (c *FormattedChip) DisplayString() string {
 		return c.Value
 	}
 	return c.DisplayKey + ": " + c.Value
+}
+
+// Query returns an exact swcat query expression matching entities with this chip.
+func (c *FormattedChip) Query() string {
+	if c.Type == "label" {
+		return queryTerm("label", c.Key+"="+c.Value)
+	}
+	return queryTerm("tag", c.Value)
+}
+
+// queryTerm formats an exact attribute filter (attr=value) for swcat's query
+// parser, quoting value whenever it contains spaces, operators, or keywords.
+func queryTerm(attr, value string) string {
+	if isPlainQueryIdent(value) {
+		return attr + "=" + value
+	}
+	if !strings.ContainsRune(value, '\'') {
+		return attr + "='" + value + "'"
+	}
+	return attr + `="` + strings.ReplaceAll(value, `"`, "") + `"`
+}
+
+func isPlainQueryIdent(s string) bool {
+	if s == "" || s == "AND" || s == "OR" {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsSpace(r) || strings.ContainsRune("()[]!:'\"~=", r) {
+			return false
+		}
+	}
+	return true
 }
 
 func compareFormattedChip(a, b FormattedChip) int {

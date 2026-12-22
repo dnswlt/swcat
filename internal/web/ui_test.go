@@ -2,11 +2,15 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dnswlt/swcat/internal/catalog"
+	"github.com/dnswlt/swcat/internal/query"
 	"github.com/dnswlt/swcat/internal/repo"
+	"github.com/dnswlt/swcat/internal/store"
 	"github.com/google/go-cmp/cmp"
 )
 
@@ -561,4 +565,113 @@ func TestExtractEntityRefFromURL(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestQueryTermAndChipQuery(t *testing.T) {
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{
+			name: "plain tag",
+			got:  (&FormattedChip{Type: "tag", Value: "java"}).Query(),
+			want: "tag=java",
+		},
+		{
+			name: "tag with spaces",
+			got:  (&FormattedChip{Type: "tag", Value: "my tag"}).Query(),
+			want: "tag='my tag'",
+		},
+		{
+			name: "tag matching keyword AND",
+			got:  (&FormattedChip{Type: "tag", Value: "AND"}).Query(),
+			want: "tag='AND'",
+		},
+		{
+			name: "tag with single quote uses double quotes",
+			got:  (&FormattedChip{Type: "tag", Value: "don't"}).Query(),
+			want: `tag="don't"`,
+		},
+		{
+			name: "simple label",
+			got:  (&FormattedChip{Type: "label", Key: "env", Value: "prod"}).Query(),
+			want: "label='env=prod'",
+		},
+		{
+			name: "qualified label",
+			got:  (&FormattedChip{Type: "label", Key: "example.com/tier", Value: "1"}).Query(),
+			want: "label='example.com/tier=1'",
+		},
+		{
+			name: "type facet",
+			got:  queryTerm("type", "service"),
+			want: "type=service",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.got != tt.want {
+				t.Errorf("got %q, want %q", tt.got, tt.want)
+			}
+			if _, err := query.Parse(tt.got); err != nil {
+				t.Errorf("query.Parse(%q) failed: %v", tt.got, err)
+			}
+		})
+	}
+}
+
+func TestClickableFacetsRendered(t *testing.T) {
+	s := newTestServer(t, store.NewDiskStore("../../examples/flights"))
+	h := s.Handler()
+
+	t.Run("components list links owner", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/ui/components", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), `href="/ui/groups/`) {
+			t.Errorf("expected clickable owner group link in components table")
+		}
+	})
+
+	t.Run("detail page renders clickable tag and label chips", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/ui/components/flights-avail-checker", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `href='/ui/entities?q=tag%3dtier-1'`) {
+			t.Errorf("expected clickable tag chip link in detail page")
+		}
+		if !strings.Contains(body, `href='/ui/entities?q=label%3d%27flights%2flanguage%3djava%27'`) {
+			t.Errorf("expected clickable label chip link in detail page")
+		}
+	})
+
+	t.Run("following rendered tag and label chip URLs filters matching entities", func(t *testing.T) {
+		for _, url := range []string{
+			"/ui/entities?q=tag%3dtier-1",
+			"/ui/entities?q=label%3d%27flights%2flanguage%3djava%27",
+		} {
+			req := httptest.NewRequest(http.MethodGet, url, nil)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s: status = %d, want 200", url, rec.Code)
+			}
+			body := rec.Body.String()
+			if strings.Contains(body, "Invalid query") {
+				t.Fatalf("%s: chip query failed to parse:\n%s", url, body)
+			}
+			if !strings.Contains(body, `flights-avail-checker`) {
+				t.Errorf("%s: expected flights-avail-checker in filtered search results", url)
+			}
+		}
+	})
 }

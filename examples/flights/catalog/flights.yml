@@ -28,6 +28,9 @@ metadata:
   name: flights-frontend
   title: Flights Frontend
   description: The user-facing web application for searching and booking flights.
+  tags:
+    - customer-facing
+    - tier-1
 spec:
   owner: flights-owner
   domain: flights
@@ -38,6 +41,8 @@ metadata:
   name: flights-search
   title: Flights Search
   description: Backend service for searching flights.
+  tags:
+    - tier-1
 spec:
   owner: flights-owner
   domain: flights
@@ -236,6 +241,8 @@ kind: Component
 metadata:
   name: flights-avail-checker
   description: Checks for flight availability.
+  tags:
+    - tier-1
   labels:
     flights/language: java
     flights/k8s-workload: Deployment

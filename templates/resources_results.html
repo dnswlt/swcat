@@ -22,11 +22,15 @@
                     </a>
                 </td>
                 <td class="px-4 py-2">
-                    <a href="{{ .Spec.System| toURL }}" class="text-blue-600 hover:underline">
+                    <a href="{{ .Spec.System | toURL }}" class="text-blue-600 hover:underline">
                         {{ .Spec.System.QName }}
                     </a>
                 </td>
-                <td class="px-4 py-2">{{ .Spec.Owner.QName }}</td>
+                <td class="px-4 py-2">
+                    <a href="{{ .Spec.Owner | toURL }}" class="text-blue-600 hover:underline">
+                        {{ .Spec.Owner.QName }}
+                    </a>
+                </td>
                 <td class="px-4 py-2">{{ .Spec.Type }}</td>
             </tr>
             {{- end }}

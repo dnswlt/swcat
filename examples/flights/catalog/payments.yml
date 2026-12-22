@@ -2,6 +2,9 @@ apiVersion: swcat/v1
 kind: Domain
 metadata:
   name: payments
+  tags:
+    - pci-dss
+    - tier-1
   description: |
     Services for handling flight purchases across system:credit-card-payments and
     system:digital-wallet-payments. See the [PCI DSS guidelines](https://www.pcisecuritystandards.org/)
@@ -75,6 +78,9 @@ metadata:
   name: credit-card-payments
   title: Credit Card Payments
   description: Handles all credit card payments.
+  tags:
+    - pci-dss
+    - tier-1
 spec:
   owner: payments-owner
   domain: payments
@@ -85,6 +91,8 @@ metadata:
   name: digital-wallet-payments
   title: Digital Wallet Payments
   description: Handles payments from digital wallets like PayPal.
+  tags:
+    - pci-dss
 spec:
   owner: payments-owner
   domain: payments
