@@ -7,17 +7,21 @@
 
     /* --- Rich Tooltip ---
        Two of them (web/tooltip.js): #rich-tooltip follows the cursor on hover,
-       #pinned-tooltip stays open for a pinned edge and can be scrolled. */
+       #pinned-tooltip stays open for a pinned edge and can be scrolled.
+
+       The frame only clips: the title and .tooltip-body inside it carry their
+       own padding, so the title's band and divider run edge to edge, and in the
+       pinned tooltip only the body scrolls, below a title that stays put. */
     .rich-tooltip {
         position: absolute;
-        display: none;
-        padding: 10px 12px;
-        background-color: rgba(55, 65, 81, 0.95); /* gray-700, slightly translucent */
-        color: #f9fafb; /* gray-50 */
-        border: 1px solid rgba(0, 0, 0, 0.1);
-        border-radius: 6px;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
-        backdrop-filter: blur(2px);
+        display: none; /* shown as flex, a column, by tooltip.js */
+        flex-direction: column;
+        overflow: hidden;
+        background-color: #ffffff;
+        color: #374151; /* gray-700 */
+        border: 1px solid #d1d5db; /* gray-300 */
+        border-radius: 8px;
+        box-shadow: theme('boxShadow.xl'); /* as the other popovers' shadow-xl */
         width: max-content;
         max-width: 384px;
     }
@@ -30,33 +34,39 @@
     #pinned-tooltip {
         z-index: 1000;
         max-height: min(60vh, 480px);
+    }
+    #pinned-tooltip .tooltip-body {
+        min-height: 0; /* lets the body shrink below its content, and scroll */
         overflow-y: auto;
         overscroll-behavior: contain;
     }
 
     .rich-tooltip .tooltip-title {
+        flex: none;
         display: flex;
         align-items: baseline;
         justify-content: space-between;
         gap: 12px;
+        padding: 7px 12px;
         font-weight: 600;
         font-size: 0.9em;
-        padding-bottom: 6px;
-        margin-bottom: 6px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+        color: #111827; /* gray-900 */
+        background-color: #f3f4f6; /* gray-100 */
         word-break: break-all;
     }
-    .rich-tooltip .tooltip-title:last-child {
-        padding-bottom: 0;
-        margin-bottom: 0;
-        border-bottom: none;
+    .rich-tooltip .tooltip-title + .tooltip-body {
+        border-top: 1px solid #e5e7eb; /* gray-200 */
     }
     /* The entity's type, right of its name: one word, not worth a row. */
     .rich-tooltip .tooltip-type {
         font-weight: 400;
-        color: #9ca3af; /* gray-400 */
+        color: #4b5563; /* gray-600: gray-500 is too light on the gray-100 band */
         word-break: normal;
         white-space: nowrap;
+    }
+
+    .rich-tooltip .tooltip-body {
+        padding: 8px 12px 10px;
     }
 
     .rich-tooltip .tooltip-attrs {
@@ -68,22 +78,25 @@
         row-gap: 2px;
     }
 
-    .rich-tooltip .tooltip-attrs dt,
-    .rich-tooltip .tooltip-section-title {
-        color: #9ca3af; /* gray-400 */
+    .rich-tooltip .tooltip-attrs dt {
+        color: #6b7280; /* gray-500 */
         font-weight: 500;
     }
 
-    /* A heading inside the attribute grid, over the rows of one section, as
-       the uppercase headings on entity pages. */
-    .rich-tooltip .tooltip-group {
-        grid-column: 1 / -1;
-        margin-top: 4px;
+    /* The heading of a section: of a list, or inside the attribute grid over
+       the rows of one section. Both look alike, as the uppercase headings on
+       entity pages. */
+    .rich-tooltip .tooltip-group,
+    .rich-tooltip .tooltip-section-title {
         font-size: 0.85em;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: #9ca3af; /* gray-400 */
+        color: #6b7280; /* gray-500 */
+    }
+    .rich-tooltip .tooltip-group {
+        grid-column: 1 / -1;
+        margin-top: 4px;
     }
     .rich-tooltip .tooltip-group:first-child {
         margin-top: 0;
@@ -103,10 +116,10 @@
     .rich-tooltip .tooltip-section + .tooltip-section {
         margin-top: 6px;
         padding-top: 6px;
-        border-top: 1px solid rgba(255, 255, 255, 0.15);
+        border-top: 1px solid #e5e7eb; /* gray-200 */
     }
     .rich-tooltip .tooltip-section-title {
-        margin-bottom: 2px;
+        margin-bottom: 3px;
     }
     .rich-tooltip .tooltip-section li {
         word-break: break-word;
@@ -119,23 +132,27 @@
         left: 0;
         color: #9ca3af; /* gray-400 */
     }
-    .rich-tooltip .tooltip-section a:hover {
+    .rich-tooltip a {
+        color: #2563eb; /* blue-600 */
+    }
+    .rich-tooltip a:hover {
         text-decoration: underline;
     }
 
     .rich-tooltip .tooltip-count {
-        font-weight: 400;
+        font-weight: 500;
+        letter-spacing: normal;
         margin-left: 2px;
         padding: 0 6px;
         border-radius: 9999px;
-        background-color: rgba(255, 255, 255, 0.15);
-        color: #f9fafb; /* gray-50 */
+        background-color: #f3f4f6; /* gray-100 */
+        color: #4b5563; /* gray-600 */
     }
 
     .rich-tooltip .tooltip-more {
         margin-top: 6px;
         font-size: 0.8em;
-        color: #9ca3af; /* gray-400 */
+        color: #6b7280; /* gray-500 */
     }
 
     /* --- Popovers --- */

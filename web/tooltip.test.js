@@ -111,3 +111,9 @@ test('the type is shown next to the title', () => {
     const html = tooltipContent({ title: 'comp', type: 'service' });
     assert.match(html, /<div class="tooltip-title"><span>comp<\/span><span class="tooltip-type">service<\/span><\/div>/);
 });
+
+test('everything below the title is in the body, which is left out when empty', () => {
+    const html = tooltipContent(apis(2));
+    assert.match(html, /^<div class="tooltip-title">.*?<\/div><div class="tooltip-body">.*<\/div>$/);
+    assert.doesNotMatch(tooltipContent({ title: 'x → y' }), /tooltip-body/);
+});

@@ -55,6 +55,10 @@ function itemHTML(item, routes) {
  * Sections of rows share one grid with the attributes, each under a small
  * heading, and list a row's entities on one line: that keeps the keys aligned
  * and the tooltip compact. Sections of entities are lists.
+ *
+ * Everything below the title goes into .tooltip-body, which is what scrolls in
+ * the pinned tooltip: the title stays in place above it without being made
+ * sticky, and the scrollbar does not run past it.
  */
 export function tooltipContent(info, { limit = Infinity, routes = null, pinnable = true } = {}) {
     const title = info?.title || '';
@@ -76,11 +80,12 @@ export function tooltipContent(info, { limit = Infinity, routes = null, pinnable
         return shown;
     };
 
-    let content = '';
+    let header = '';
     if (title) {
         const typeHTML = type ? `<span class="tooltip-type">${escapeHTML(type)}</span>` : '';
-        content += `<div class="tooltip-title"><span>${escapeHTML(title)}</span>${typeHTML}</div>`;
+        header = `<div class="tooltip-title"><span>${escapeHTML(title)}</span>${typeHTML}</div>`;
     }
+    let content = '';
     let grid = attrRows(attrs);
     for (const g of groups) {
         let rows = '';
@@ -112,7 +117,7 @@ export function tooltipContent(info, { limit = Infinity, routes = null, pinnable
         const hint = pinnable ? ' · click to show all' : '';
         content += `<div class="tooltip-more">+${hidden} more${hint}</div>`;
     }
-    return content;
+    return content ? `${header}<div class="tooltip-body">${content}</div>` : header;
 }
 
 /**
@@ -124,7 +129,7 @@ export function showTooltip(info, event, { pinnable = true } = {}) {
     const content = tooltipContent(info, { limit: HOVER_ITEMS, pinnable });
     if (!content) return;
     tooltip.innerHTML = content;
-    tooltip.style.display = 'block';
+    tooltip.style.display = 'flex';
     updateTooltipPosition(event);
 }
 
@@ -133,7 +138,7 @@ export function hideTooltip() {
 }
 
 export function tooltipVisible() {
-    return tooltip?.style.display === 'block';
+    return tooltip?.style.display === 'flex';
 }
 
 /**
@@ -148,9 +153,8 @@ export function showPinnedTooltip(info, event, routes) {
         hidePinnedTooltip();
         return false;
     }
-    pinned.innerHTML = content;
-    pinned.scrollTop = 0;
-    pinned.style.display = 'block';
+    pinned.innerHTML = content; // a new body, scrolled to the top
+    pinned.style.display = 'flex';
     placeNextToCursor(pinned, event);
     return true;
 }
