@@ -7,6 +7,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-22
+
 ### Added
 
 - Entity descriptions support GitHub Flavored Markdown: tables, task lists,
@@ -286,7 +288,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   the importer.
 - Diagrams with system boundaries lay out the same way on every render.
 
-[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.21.2...HEAD
+[0.21.2]: https://github.com/dnswlt/swcat/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/dnswlt/swcat/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/dnswlt/swcat/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/dnswlt/swcat/compare/v0.20.0...v0.20.1
