@@ -7,6 +7,21 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-22
+
+### Changed
+
+- In the external system view at `detail=apis`, the tooltip of an arrow ending
+  at a drawn API lists the hidden providers and consumers ("Provided by",
+  "Consumed by", and "Used by" for resources) instead of only its title.
+- Diagram tooltips are restyled: a header band for the title, the app's gray
+  palette, and the same shadow as other popovers.
+
+### Fixed
+
+- Pinned (clicked) diagram tooltips no longer show content above their title
+  when scrolled; only the body below the title scrolls.
+
 ## [0.21.0] - 2026-12-19
 
 ### Added
@@ -259,7 +274,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
   the importer.
 - Diagrams with system boundaries lay out the same way on every render.
 
-[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/dnswlt/swcat/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/dnswlt/swcat/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/dnswlt/swcat/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/dnswlt/swcat/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/dnswlt/swcat/compare/v0.19.0...v0.20.0
