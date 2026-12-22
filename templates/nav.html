@@ -1,6 +1,6 @@
 <nav class="bg-white shadow max-w-screen-lg mx-auto rounded-t-xl">
     <div class="px-4">
-		<div id="navbar-links" class="flex">
+		<div id="navbar-links" class="flex items-center">
 			{{range .NavBar.Items}}
             {{if .Active }}
             <a href="{{.Path}}"
@@ -12,6 +12,12 @@
                 class="py-2 px-4 text-gray-700 hover:text-blue-600 font-medium">{{.Display}}</a>
             {{end}}
             {{end}}
+            <button type="button" data-quick-find-open title="Quick find (/)"
+                class="ml-auto flex items-center gap-2 px-2.5 py-1 text-xs text-gray-500 bg-gray-100 hover:bg-gray-200 rounded-md cursor-pointer transition-colors">
+                <span>Jump to…</span>
+                <kbd class="px-1.5 py-0.5 text-[10px] font-sans font-medium text-gray-500 bg-white border border-gray-300 rounded">/</kbd>
+            </button>
         </div>
     </div>
 </nav>
+{{ template "quick_find.html" . }}

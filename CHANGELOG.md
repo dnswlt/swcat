@@ -1,11 +1,15 @@
 # Changelog
 
 All notable changes to swcat are documented in this file. The format is based
-on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and swcat follows
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases before
+on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before
 0.17.0 are described on the [GitHub releases page](https://github.com/dnswlt/swcat/releases).
 
 ## [Unreleased]
+
+### Added
+
+- Quick find (`/` or the navbar "Jump to…" button) opens a keyboard-navigable
+  dialog to jump directly to any entity by name.
 
 ## [0.21.2] - 2026-12-22
 

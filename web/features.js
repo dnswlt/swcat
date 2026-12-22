@@ -5,6 +5,7 @@
 import { claim } from './dom.js';
 import { initAllPopovers } from './popover.js';
 import { initDiagram, resetPinnedEdge } from './diagram.js';
+import { initQuickFind } from './quick-find.js';
 
 // Wires up a page's diagram, plus the events that replace or invalidate it.
 function initDiagramPage() {
@@ -40,6 +41,7 @@ async function initJsonViewers() {
 /** Each entry is the markup a feature needs, and how to start it. */
 export const FEATURES = [
     ['[popover]', () => initAllPopovers()],
+    ['#quick-find', () => initQuickFind()],
     // A diagram, or the graph page's container, which only fills with one once
     // a search has been made.
     ['#relationships-svg, #graph-container', () => initDiagramPage()],

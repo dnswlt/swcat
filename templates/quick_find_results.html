@@ -1,0 +1,32 @@
+{{- define "quick_find_results.html" -}}
+<div data-quick-find-query="{{ .Query }}">
+{{- if eq .Query "" }}
+    <p class="px-4 py-6 text-center text-sm text-gray-400">Type part of an entity name…</p>
+{{- else if .Entities }}
+    <div class="divide-y divide-gray-100">
+        {{- range $i, $e := .Entities }}
+        <a id="quick-find-option-{{ $i }}" href="{{ $e.GetRef | toURL }}" role="option" aria-selected="false" data-quick-find-item
+            class="flex items-center justify-between gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 aria-selected:bg-blue-50 aria-selected:text-blue-900">
+            <div class="min-w-0">
+                <div class="font-medium text-gray-900 truncate">{{ $e.GetQName }}</div>
+                {{- with $e.GetParent }}
+                <div class="text-xs text-gray-400 truncate">{{ .QName }}</div>
+                {{- end }}
+            </div>
+            <span class="shrink-0 px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-500">{{ $e.GetKind }}</span>
+        </a>
+        {{- end }}
+    </div>
+    {{- if .Truncated }}
+    <p class="px-4 py-2 text-center text-xs text-gray-400 border-t border-gray-100">
+        Showing {{ len .Entities }} of {{ .TotalCount }} matches &mdash; keep typing to narrow
+    </p>
+    {{- end }}
+{{- else }}
+    <p class="px-4 py-6 text-center text-sm text-gray-500">
+        No matching entities.
+        <a href='{{ uiURL "entities" }}?q={{ .Query }}' class="text-blue-600 hover:underline ml-1">Try full search</a>
+    </p>
+{{- end }}
+</div>
+{{- end -}}

@@ -1,0 +1,30 @@
+<dialog id="quick-find" aria-label="Quick find"
+    class="p-0 mt-[12vh] mx-auto mb-auto w-[calc(100%-2rem)] max-w-lg rounded-xl bg-white shadow-2xl border border-gray-200 backdrop:bg-gray-900/30 overflow-hidden">
+    <div class="flex items-center gap-2.5 px-4 border-b border-gray-200">
+        <svg class="h-4 w-4 text-gray-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input id="quick-find-input" name="q" type="search" autocomplete="off" spellcheck="false"
+            role="combobox" aria-autocomplete="list" aria-controls="quick-find-results" aria-expanded="false"
+            placeholder="Jump to entity…"
+            hx-get='{{ uiURL "quick-find" }}'
+            hx-trigger="input changed delay:100ms, quickfind-now"
+            hx-target="#quick-find-results"
+            hx-swap="innerHTML"
+            hx-sync="this:replace"
+            class="flex-1 py-3 bg-transparent text-sm text-gray-900 placeholder-gray-400 focus:outline-none">
+        <kbd class="px-1.5 py-0.5 text-[10px] font-sans font-medium text-gray-400 bg-gray-100 border border-gray-200 rounded shrink-0">Esc</kbd>
+    </div>
+    <div id="quick-find-results" class="max-h-[60vh] overflow-y-auto" role="listbox" aria-label="Matching entities">
+        <p class="px-4 py-6 text-center text-sm text-gray-400">Type part of an entity name…</p>
+    </div>
+    <div class="flex items-center justify-between px-4 py-2 bg-gray-50 border-t border-gray-200 text-xs text-gray-500">
+        <div class="flex items-center gap-3">
+            <span><kbd class="px-1 py-0.5 text-[10px] font-sans bg-white border border-gray-300 rounded">↑</kbd> <kbd class="px-1 py-0.5 text-[10px] font-sans bg-white border border-gray-300 rounded">↓</kbd> navigate</span>
+            <span><kbd class="px-1 py-0.5 text-[10px] font-sans bg-white border border-gray-300 rounded">↵</kbd> open</span>
+        </div>
+        <a href='{{ uiURL "entities" }}' class="text-blue-600 hover:underline">Full search</a>
+    </div>
+</dialog>

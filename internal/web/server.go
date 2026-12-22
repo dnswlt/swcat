@@ -1212,6 +1212,9 @@ func (s *Server) renderTemplateFragment(r *http.Request, templateName string, pa
 		"toEntityURL": func(s any) (string, error) {
 			return toEntityURLWithContext(r.Context(), s)
 		},
+		"uiURL": func(suffix string) string {
+			return uiURLWithContext(r.Context(), suffix)
+		},
 	})
 
 	var buf bytes.Buffer
@@ -2525,6 +2528,9 @@ func (s *Server) uiMux() *http.ServeMux {
 	})
 
 	// Generic entities URLs
+	mux.HandleFunc("GET /quick-find", func(w http.ResponseWriter, r *http.Request) {
+		s.serveQuickFind(w, r)
+	})
 	mux.HandleFunc("GET /entities", func(w http.ResponseWriter, r *http.Request) {
 		s.serveEntities(w, r)
 	})
