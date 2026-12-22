@@ -4,7 +4,7 @@
      step, and hx-sync lets a new request abort the one in flight, so that the
      last click wins and a stale response can neither show nor push its URL. -->
 <div id="svg-wrapper" class="space-y-4" hx-push-url="true" hx-sync="closest #svg-wrapper:replace">
-    {{ if or .SVGTabs .DetailOptions .ExpandOptions .LabelOptions }}
+    {{ if or .SVGTabs .DetailOptions .ExpandOptions .LabelOptions .GraphURL }}
     <!-- Tabs to select the internal or external view, plus the view options
          that apply to the whole diagram, right-aligned in the same row. -->
     <div id="svg-tabs" class="flex items-center gap-4{{ if .SVGTabs }} border-b{{ end }}">
@@ -63,6 +63,11 @@
              diagram much bigger; edge tooltips show them either way. -->
         {{ template "link_options" (dict "Name" "Labels" "Options" .LabelOptions) }}
         {{ end }}
+
+        {{ if .GraphURL }}
+        <!-- The other controls push it to the right, if there are any. -->
+        <div class="mb-1{{ if not (or .DetailOptions .ExpandOptions .LabelOptions) }} ml-auto{{ end }}">{{ template "graph_link" . }}</div>
+        {{ end }}
     </div>
     {{ end }}
 
@@ -116,17 +121,14 @@
     </div>
     {{ end }}
 
+    {{ with .DiagramHint }}
+    <div class="text-xs text-gray-500">{{ . }}</div>
+    {{ end }}
+
     <!-- SVG and its metadata JSON. data-shift-click names what shift-clicking
          an entity does, where that is decided by the view rather than the page. -->
-    <div id="relationships-svg" class="relative group"{{ with .ShiftClickAction }} data-shift-click="{{ . }}"{{ end }}>
+    <div id="relationships-svg"{{ with .ShiftClickAction }} data-shift-click="{{ . }}"{{ end }}>
         {{ .SVG }}
-        {{ if .GraphURL }}
-        <a href="{{ .GraphURL }}"
-            class="absolute bottom-0 right-0 p-2 text-gray-400 hover:text-gray-800 transition-colors"
-            title="Open in Graph Builder">
-            {{ .GraphIcon }}
-        </a>
-        {{ end }}
     </div>
     <script type="application/json" id="relationships-svg-meta">
         {{ .SVGMetadataJSON }}
@@ -154,4 +156,14 @@
         {{ end }}
     </div>
 </div>
+{{ end }}
+
+{{ define "graph_link" }}
+<!-- Opens the entities of a diagram in the graph builder. It is kept out of the
+     diagram, which can fill its area up to the last corner. -->
+<a href="{{ .GraphURL }}"
+    class="block text-gray-400 hover:text-gray-800 transition-colors"
+    title="Open in Graph Builder">
+    {{ .GraphIcon }}
+</a>
 {{ end }}

@@ -1,0 +1,284 @@
+# The kinds of neighbors a component can have, around component:focal.
+---
+apiVersion: swcat/v1alpha1
+kind: Group
+metadata:
+  name: team
+spec:
+  type: team
+  profile:
+    displayName: Team
+---
+apiVersion: swcat/v1alpha1
+kind: Domain
+metadata:
+  name: dom
+spec:
+  owner: team
+---
+apiVersion: swcat/v1alpha1
+kind: System
+metadata:
+  name: main
+spec:
+  owner: team
+  domain: dom
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: focal
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - unused-api
+    - own-api
+    - shared-api
+  consumesApis:
+    - shared-api
+    - other-api
+    - orphan-api
+  dependsOn:
+    - component:mixed
+    - resource:db
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: consumer
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  consumesApis:
+    - own-api
+# Provides and consumes the same API as focal.
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: peer
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - shared-api
+  consumesApis:
+    - shared-api
+# Uses focal once, and is used by it twice.
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: mixed
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - other-api
+  consumesApis:
+    - own-api
+# Provides the same API as mixed.
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: provider
+  labels:
+    since: "1.0"
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - other-api
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: dependent
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  dependsOn:
+    - component:focal
+# Related to neighbors of focal only.
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: stranger
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  dependsOn:
+    - component:consumer
+  consumesApis:
+    - other-api
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: unused-api
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: own-api
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: shared-api
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: other-api
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: orphan-api
+  labels:
+    since: "2.0"
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main
+---
+apiVersion: swcat/v1alpha1
+kind: Resource
+metadata:
+  name: db
+spec:
+  type: database
+  owner: team
+  system: main
+# hub consumes wide-api, which has many providers, one of which it also depends
+# on. hub-api has few providers, one of them hub, which also consumes it.
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: hub
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - hub-api
+  consumesApis:
+    - wide-api
+    - hub-api
+  dependsOn:
+    - component:wide-1
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: wide-1
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - wide-api
+  consumesApis:
+    - wide-api
+    - hub-api
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: wide-2
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - wide-api
+  consumesApis:
+    - hub-api
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: wide-3
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - wide-api
+    - hub-api
+---
+apiVersion: swcat/v1alpha1
+kind: Component
+metadata:
+  name: wide-4
+spec:
+  type: service
+  lifecycle: production
+  owner: team
+  system: main
+  providesApis:
+    - wide-api
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: wide-api
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main
+---
+apiVersion: swcat/v1alpha1
+kind: API
+metadata:
+  name: hub-api
+spec:
+  type: grpc
+  lifecycle: production
+  owner: team
+  system: main

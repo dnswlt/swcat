@@ -246,6 +246,119 @@ func TestComponentDetail_TriggersDotAndCaches(t *testing.T) {
 	}
 }
 
+// The neighbors view of a component has a tab next to the details view, which
+// stays the default, so that links from before it existed show what they did.
+func TestComponentDetail_NeighborsView(t *testing.T) {
+	s := newTestServer(t, store.NewDiskStore("../../testdata/neighbors"))
+	h := s.Handler()
+	get := func(query string) string {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/ui/components/focal"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s: status = %d", query, rr.Code)
+		}
+		return rr.Body.String()
+	}
+	fr := s.dotRunner.(*fakeRunner)
+
+	for _, query := range []string{"", "?e=api:own-api", "?view=details"} {
+		body := get(query)
+		if !strings.Contains(body, "Expand APIs") || strings.Contains(body, `class="api-port"`) {
+			t.Errorf("GET %q does not show the details view", query)
+		}
+		if !strings.Contains(body, "view=neighbors") {
+			t.Errorf("GET %q has no tab for the neighbors view", query)
+		}
+	}
+
+	before := fr.calls.Load()
+	body := get("?view=neighbors&e=api:own-api")
+	if n := fr.calls.Load() - before; n != 0 {
+		t.Errorf("neighbors view: %d dot calls, want 0", n)
+	}
+	if strings.Contains(body, "Expand APIs") || !strings.Contains(body, `class="api-port"`) {
+		t.Error("view=neighbors does not show the neighbors view")
+	}
+	// Switching back finds the expanded APIs as they were left.
+	if !strings.Contains(body, "e=api%3Aown-api&amp;view=details") {
+		t.Error("the details tab drops e=")
+	}
+
+	// Clicking a port opens its API, which is not a node of the diagram.
+	meta := relationshipsMeta(t, body)
+	if len(meta.Ports) == 0 {
+		t.Fatal("sidecar has no ports")
+	}
+	for id, p := range meta.Ports {
+		if meta.Routes.Entities[p.Ref] == "" {
+			t.Errorf("port %s: no route for %s", id, p.Ref)
+		}
+	}
+}
+
+// Following the data-toggle of an API, as the frontend does on shift-click,
+// collapses or expands it, and following it again undoes that.
+func TestComponentDetail_NeighborsToggle(t *testing.T) {
+	s := newTestServer(t, store.NewDiskStore("../../testdata/neighbors"))
+	h := s.Handler()
+	get := func(query string) string {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/ui/components/hub?view=neighbors"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s: status = %d", query, rr.Code)
+		}
+		return rr.Body.String()
+	}
+	const (
+		widePile      = `class="node summary-node" data-api="api:wide-api" data-toggle="expand">`
+		widePort      = `class="api-port" data-api="api:wide-api" data-toggle="expand">`
+		wide4         = `<g id="component:wide-4"`
+		providersPile = `class="node summary-node" data-api="api:hub-api" data-toggle="collapse">`
+		hubPort       = `class="api-port" data-api="api:hub-api" data-toggle="collapse">`
+		consumersPile = `class="node summary-node" data-api="api:hub-api" data-toggle="cc">`
+		ownPort       = `class="api-port" data-api="api:hub-api" data-toggle="cc">`
+	)
+	// A port stays when its API is collapsed, so that the API can be opened.
+	for _, tc := range []struct {
+		query     string
+		has, lack []string
+	}{
+		{"", []string{widePile, widePort, ">4 providers<", hubPort, ownPort}, []string{wide4, providersPile, consumersPile}},
+		{"&expand=api:wide-api", []string{wide4, widePort}, []string{widePile}},
+		{"&collapse=api:hub-api", []string{providersPile, hubPort, ">1 provider<"}, []string{consumersPile}},
+		{"&cc=api:hub-api", []string{consumersPile, ownPort, ">2 consumers<"}, []string{providersPile}},
+	} {
+		body := get(tc.query)
+		for _, want := range tc.has {
+			if !strings.Contains(body, want) {
+				t.Errorf("GET %q lacks %s", tc.query, want)
+			}
+		}
+		for _, bad := range tc.lack {
+			if strings.Contains(body, bad) {
+				t.Errorf("GET %q has %s", tc.query, bad)
+			}
+		}
+		// Collapsed components are linked from the tooltips that list them.
+		if meta := relationshipsMeta(t, body); meta.Routes.Entities["component:wide-2"] == "" {
+			t.Errorf("GET %q: no route for wide-2", tc.query)
+		}
+	}
+
+	// Values that change nothing are the same diagram.
+	sd, err := s.loadStoreData("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := sd.svgCache.Len()
+	get("&collapse=api:wide-api&expand=api:hub-api&expand=not-a-ref&cc=api:own-api")
+	if n := sd.svgCache.Len() - before; n != 0 {
+		t.Errorf("%d new cache entries, want 0", n)
+	}
+}
+
 // A param one view ignores must not make it render and cache the same diagram
 // again: the internal view ignores s= and detail=, the external one labels=.
 func TestSystemDetail_CacheKeyHasOnlyParamsTheViewUses(t *testing.T) {

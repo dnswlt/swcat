@@ -218,6 +218,30 @@
         stroke-width: 3;
     }
 
+    /* API ports of a component's neighbors view. Hovering one marks everything
+       that belongs to the same API (.api-highlight). */
+    .api-port {
+        cursor: pointer;
+    }
+    .api-port.api-highlight rect {
+        stroke: #111827; /* gray-900 */
+        stroke-width: 1.5;
+    }
+    .graphviz-svg .edge.api-highlight path:not(.edge-hit) {
+        stroke: #475569; /* slate-600 */
+        stroke-width: 2.5;
+    }
+
+    /* Boxes that stand for several entities, whose tooltip lists them. */
+    .summary-node {
+        cursor: pointer;
+    }
+    .summary-node:hover rect,
+    .summary-node.pinned rect,
+    .summary-node.api-highlight rect {
+        stroke: #475569; /* slate-600 */
+    }
+
     /* Badges on nodes (web/badges.js), for what the drawing leaves out. */
     .node-badge {
         cursor: pointer;

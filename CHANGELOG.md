@@ -10,9 +10,16 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before
 
 - Quick find (`/` or the navbar "Jump to…" button) opens a keyboard-navigable
   dialog to jump directly to any entity by name.
+- Component pages have a "Neighbors" tab: a diagram of the components and
+  resources directly connected to the component, with APIs as numbered ports on
+  the component that provides them. A consumed API with more than three
+  providers is collapsed into a single box. Shift-clicking an API collapses or
+  expands its providers, or the consumers of an API the component provides.
 
 ### Changed
 
+- The link that opens a diagram in the graph builder is above the diagram, next
+  to the tabs, instead of on top of its lower right corner.
 - Tag and label chips on entity pages link to a search filtered by that tag or
   label, and owner names in entity list tables link to their group page.
 

@@ -16,14 +16,7 @@ func Render(d *Diagram, st Style) []byte {
 	Layout(d, st)
 
 	var b bytes.Buffer
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%spt" height="%spt" viewBox="0 0 %s %s">`,
-		num(d.width), num(d.height), num(d.width), num(d.height))
-	b.WriteString("\n")
-	// The inner <g> mirrors graphviz's "graph0": .graphviz-svg is what pins the
-	// SVG's font to Noto Sans in the stylesheet.
-	b.WriteString(`<g id="graph0" class="graph graphviz-svg">` + "\n")
-	fmt.Fprintf(&b, `<rect fill="%s" stroke="none" x="0" y="0" width="%s" height="%s"/>`+"\n",
-		st.Background, num(d.width), num(d.height))
+	writeSVGStart(&b, d.width, d.height, st)
 
 	r := &renderer{b: &b, st: st}
 	if d.Focal != nil {
@@ -50,6 +43,19 @@ func Render(d *Diagram, st Style) []byte {
 
 	b.WriteString("</g>\n</svg>\n")
 	return b.Bytes()
+}
+
+// writeSVGStart opens the <svg> element and the group everything is drawn in,
+// and paints the background.
+func writeSVGStart(b *bytes.Buffer, width, height float64, st Style) {
+	fmt.Fprintf(b, `<svg xmlns="http://www.w3.org/2000/svg" width="%spt" height="%spt" viewBox="0 0 %s %s">`,
+		num(width), num(height), num(width), num(height))
+	b.WriteString("\n")
+	// The inner <g> mirrors graphviz's "graph0": .graphviz-svg is what pins the
+	// SVG's font to Noto Sans in the stylesheet.
+	b.WriteString(`<g id="graph0" class="graph graphviz-svg">` + "\n")
+	fmt.Fprintf(b, `<rect fill="%s" stroke="none" x="0" y="0" width="%s" height="%s"/>`+"\n",
+		st.Background, num(width), num(height))
 }
 
 type renderer struct {
@@ -81,7 +87,13 @@ func (r *renderer) group(g *Group) {
 }
 
 func (r *renderer) node(n *Node) {
-	fmt.Fprintf(r.b, `<g id="%s" class="node clickable-node">`+"\n", html.EscapeString(n.ID))
+	class, attrs := "clickable-node", ""
+	if n.Summary != "" {
+		class = "summary-node"
+		attrs = fmt.Sprintf(` data-api="%s"`, html.EscapeString(n.Summary))
+	}
+	fmt.Fprintf(r.b, `<g id="%s" class="node %s"%s%s>`+"\n",
+		html.EscapeString(n.ID), class, attrs, toggleAttr(n.Toggle))
 	rad := 0.0
 	if n.Shape == ShapeRounded {
 		rad = r.st.NodeRadius
@@ -93,8 +105,21 @@ func (r *renderer) node(n *Node) {
 	if border == "" {
 		border = "#000000"
 	}
-	fmt.Fprintf(r.b, `<rect fill="%s" stroke="%s" x="%s" y="%s" width="%s" height="%s" rx="%s" ry="%s"/>`+"\n",
-		fill, border, num(n.x), num(n.y), num(n.w), num(n.h), num(rad), num(rad))
+	box := func(dx, dy float64) {
+		fmt.Fprintf(r.b, `<rect fill="%s" stroke="%s" x="%s" y="%s" width="%s" height="%s" rx="%s" ry="%s"/>`+"\n",
+			fill, border, num(n.x+dx), num(n.y+dy), num(n.w), num(n.h), num(rad), num(rad))
+	}
+	if n.Summary != "" {
+		for i := r.st.StackLayers; i > 0; i-- {
+			d := float64(i) * r.st.StackOffset
+			if n.stackRight {
+				box(d, d)
+			} else {
+				box(-d, d)
+			}
+		}
+	}
+	box(0, 0)
 
 	// Label lines are centered as a block within the node.
 	var textH float64
@@ -121,6 +146,15 @@ func (r *renderer) node(n *Node) {
 		y += lh
 	}
 	r.b.WriteString("</g>\n")
+}
+
+// toggleAttr returns the attribute that tells the frontend which URL param
+// shift-clicking an element changes, or "" if there is none.
+func toggleAttr(param string) string {
+	if param == "" {
+		return ""
+	}
+	return fmt.Sprintf(` data-toggle="%s"`, html.EscapeString(param))
 }
 
 func (r *renderer) labelColor(l Label) string {

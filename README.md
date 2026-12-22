@@ -22,7 +22,8 @@ Every domain, system, component, API, and resource gets an automatically
 generated SVG diagram showing its relationships, and an ad-hoc graph view lets
 you visualize arbitrary sets of entities. Systems and domains provide both an
 external view (neighboring systems or domains and the APIs connecting them) and
-an internal view (the parts they are composed of).
+an internal view (the parts they are composed of). Components have a neighbors
+view, which shows the components and resources they are directly connected to.
 
 Diagrams are built to stay readable in larger landscapes: external views let you
 adjust the level of detail (from domains down to individual APIs and components)

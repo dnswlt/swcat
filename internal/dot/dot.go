@@ -36,7 +36,20 @@ type EdgeInfo struct {
 	Tooltip
 }
 
-// Tooltip is what the frontend shows when a node, edge or badge is hovered.
+// PortInfo describes a port: a marker on the border of a node that stands for an
+// API the node provides. The same API can have several ports in a diagram.
+type PortInfo struct {
+	Ref string `json:"ref"` // Entity reference of the API, which clicking the port opens.
+	Tooltip
+}
+
+// SummaryInfo describes a box that stands for a number of entities instead of
+// being one. Clicking it pins its tooltip, which lists them.
+type SummaryInfo struct {
+	Tooltip
+}
+
+// Tooltip is what the frontend shows when a node, edge, port or badge is hovered.
 // It is embedded in their sidecar entries, which is where its fields appear in
 // the JSON. An empty title means no tooltip, unless there are sections.
 type Tooltip struct {
@@ -86,6 +99,12 @@ type SVGGraphMetadata struct {
 	Edges map[string]*EdgeInfo `json:"edges"`
 	// Maps the IDs of clusters in the generated SVG (id= attributes) to their cluster info.
 	Clusters map[string]*ClusterInfo `json:"clusters"`
+	// Maps the IDs of ports in the generated SVG (id= attributes) to their port
+	// info. Only a component's neighbors view has ports.
+	Ports map[string]*PortInfo `json:"ports,omitempty"`
+	// Maps the IDs of summary boxes in the generated SVG (id= attributes) to
+	// their info. Only a component's neighbors view has them.
+	Summaries map[string]*SummaryInfo `json:"summaries,omitempty"`
 }
 
 type DotSource struct {

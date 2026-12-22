@@ -53,6 +53,22 @@ type Style struct {
 	// wider than the gap between them would steal each other's pointer events.
 	EdgeHitWidth float64
 
+	// The neighbors of a component (see NeighborDiagram).
+
+	PortSize     float64 // height of a port, and its width unless the label needs more
+	PortFontSize float64
+	PortPadX     float64 // horizontal padding between a port's label and its edge
+	PortPitch    float64 // distance between two ports on a box
+	PortMargin   float64 // clearance between a box's edge and its outermost port
+	NeighborVGap float64 // vertical gap between two neighbors
+	LinkGutter   float64 // width of the gutter between a column and the focal box
+	LinkRun      float64 // level run at either end of a link, for a port or an arrowhead
+	LinkMaxClimb float64 // how far a link may climb before the focal box grows instead
+	LinkHitWidth float64 // as EdgeHitWidth; links are at least a PortPitch apart
+	StackLayers  int     // number of boxes below the top one of a stack
+	StackOffset  float64 // how far each of them sticks out of the one above, sideways and below
+	FocalOutline string  // color of the outline that marks the focal box
+
 	EdgeColor      string
 	EdgeLabelColor string
 	GroupFill      string
@@ -103,6 +119,20 @@ func DefaultStyle() Style {
 		ArrowWidth:   7,
 		EdgeHitWidth: 8,
 
+		PortSize:     14,
+		PortFontSize: 9,
+		PortPadX:     3,
+		PortPitch:    18,
+		PortMargin:   5,
+		NeighborVGap: 14,
+		LinkGutter:   64,
+		LinkRun:      14,
+		LinkMaxClimb: 60,
+		LinkHitWidth: 12,
+		StackLayers:  2,
+		StackOffset:  4,
+		FocalOutline: "#475569",
+
 		EdgeColor:      "#8493A5",
 		EdgeLabelColor: "#374151",
 		GroupFill:      "#F3F4F6",
@@ -111,6 +141,15 @@ func DefaultStyle() Style {
 		Background:     "white",
 		SmallColor:     "#6B7280",
 	}
+}
+
+// stackDepth is how far a box reaches out of its own outline, sideways and below,
+// because it is drawn as a stack.
+func (st Style) stackDepth(n *Node) float64 {
+	if n.Summary == "" {
+		return 0
+	}
+	return float64(st.StackLayers) * st.StackOffset
 }
 
 // lineHeight is the vertical space one label line occupies.

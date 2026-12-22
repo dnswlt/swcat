@@ -617,6 +617,13 @@ type svgMetadata struct {
 func (s *Server) svgMetadataJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata) (template.JS, error) {
 	ctx := r.Context()
 	entities := make(map[string]string)
+	for _, p := range svgMeta.Ports {
+		u, err := toURLWithContext(ctx, p.Ref)
+		if err != nil {
+			return "", fmt.Errorf("could not create URL for %s: %v", p.Ref, err)
+		}
+		entities[p.Ref] = u
+	}
 	for ref := range svgMeta.Nodes {
 		u, err := toURLWithContext(ctx, ref)
 		if err != nil {
@@ -625,8 +632,15 @@ func (s *Server) svgMetadataJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata)
 		entities[ref] = u
 	}
 	// Entities that tooltips list without drawing them are linked too.
+	tooltips := make([]dot.Tooltip, 0, len(svgMeta.Edges)+len(svgMeta.Summaries))
 	for _, e := range svgMeta.Edges {
-		for _, sec := range e.Sections {
+		tooltips = append(tooltips, e.Tooltip)
+	}
+	for _, sum := range svgMeta.Summaries {
+		tooltips = append(tooltips, sum.Tooltip)
+	}
+	for _, t := range tooltips {
+		for _, sec := range t.Sections {
 			for _, item := range sec.Items {
 				if _, ok := entities[item.Ref]; ok {
 					continue
@@ -655,8 +669,15 @@ func (s *Server) svgMetadataJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata)
 // graphURLFromMetadata builds a graph builder URL from SVG metadata. It filters out
 // "Group" and "System" entities, as they tend to clutter the graph.
 func (s *Server) graphURLFromMetadata(ctx context.Context, meta *dot.SVGGraphMetadata) (string, error) {
+	refs := map[string]bool{}
+	for ref := range meta.Nodes {
+		refs[ref] = true
+	}
+	for _, p := range meta.Ports {
+		refs[p.Ref] = true
+	}
 	var entities []string
-	for refStr := range meta.Nodes {
+	for refStr := range refs {
 		ref, err := catalog.ParseRef(refStr)
 		if err != nil {
 			return "", fmt.Errorf("failed to parse ref %q from SVG metadata: %w", refStr, err)
@@ -706,7 +727,7 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 	} else {
 		view = systemExternalView(r, data.repo, system)
 	}
-	if !s.addDiagramView(w, r, data, view, params) {
+	if s.addDiagramView(w, r, data, view, params) == nil {
 		return
 	}
 
@@ -748,52 +769,20 @@ func (s *Server) serveComponent(w http.ResponseWriter, r *http.Request, componen
 		"PageTitle": component.GetQName(),
 	}
 
-	// Parse view options from query params:
-	// - e= (expand): APIs to show in full detail (with consumers/providers)
-	var expandedAPIs []*catalog.Ref
-	for _, v := range r.URL.Query()["e"] {
-		if ref, err := catalog.ParseRefAs(catalog.KindAPI, v); err == nil {
-			expandedAPIs = append(expandedAPIs, ref)
-		}
-	}
-	viewOpts := &svg.ComponentViewOptions{ExpandedAPIs: expandedAPIs}
-
-	cacheKey := fmt.Sprintf("%s?e=%s", component.GetRef(), refsKey(expandedAPIs))
-
-	svgResult, ok := data.lookupSVG(cacheKey)
-	if !ok {
-		var err error
-		ctx, cancel := s.withDotTimeout(r.Context())
-		defer cancel()
-		svgResult, err = s.svgRenderer(data).ComponentGraph(ctx, component, viewOpts)
-		if err != nil {
-			http.Error(w, "Failed to render SVG", http.StatusInternalServerError)
-			log.Printf("Failed to render SVG: %v", err)
-			return
-		}
-		data.storeSVG(cacheKey, svgResult)
-	}
 	componentURL, err := toURLWithContext(r.Context(), component)
 	if err != nil {
 		http.Error(w, "Failed to build component URL", http.StatusInternalServerError)
 		log.Printf("Failed to build component URL: %v", err)
 		return
 	}
-	apiRefs := func(refs []*catalog.LabelRef) []*catalog.Ref {
-		out := make([]*catalog.Ref, len(refs))
-		for i, r := range refs {
-			out[i] = r.Ref
-		}
-		return out
+	var view diagramView
+	if r.URL.Query().Get("view") == "neighbors" {
+		view = componentNeighborsView(r, data.repo, component)
+	} else {
+		view = componentDetailsView(r, component, componentURL)
 	}
-	params["ExpandOptions"] = expandOptions(componentURL,
-		apiRefs(component.Spec.ProvidesAPIs), apiRefs(component.Spec.ConsumesAPIs), expandedAPIs)
-
-	params["SVG"] = template.HTML(svgResult.SVG)
-	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata)
-	if err != nil {
-		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
-		log.Printf("Failed to create metadata JSON: %v", err)
+	svgResult := s.addDiagramView(w, r, data, view, params)
+	if svgResult == nil {
 		return
 	}
 	// Add link to graph explorer
@@ -1060,7 +1049,7 @@ func (s *Server) serveDomain(w http.ResponseWriter, r *http.Request, domainID st
 	} else {
 		view = domainExternalView(r, data.repo, domain)
 	}
-	if !s.addDiagramView(w, r, data, view, params) {
+	if s.addDiagramView(w, r, data, view, params) == nil {
 		return
 	}
 

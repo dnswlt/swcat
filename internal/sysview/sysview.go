@@ -8,6 +8,9 @@
 // lines wherever the endpoints allow it, and route the rest through disjoint
 // vertical tracks instead of letting splines wander across the picture.
 //
+// The package also draws the neighbors of a single component (NeighborDiagram),
+// which has a simpler layout of its own but shares the boxes and the style.
+//
 // The emitted SVG deliberately mirrors the DOM shape graphviz produces (node
 // groups carrying the entity ref as id plus a "clickable-node" class, edge
 // groups with "svg-edge-N" ids, cluster groups with "svg-cluster-N" ids), so the
@@ -51,7 +54,17 @@ type Node struct {
 	Fill   string
 	Border string
 	Shape  Shape
+	// Summary, if set, makes this a box that is not an entity, but stands for a
+	// number of them that relate to an API, which it names by its ref. It is
+	// drawn as a stack of boxes. ID is then the key of its metadata entry.
+	Summary string
+	// Toggle, if set, is the URL param that shift-clicking the box changes, by
+	// adding or removing the ref of the API the box is or relates to.
+	Toggle string
 
+	// stackRight says that the lower boxes of a stack stick out to the right
+	// rather than to the left, which is where its links are.
+	stackRight bool
 	geom
 }
 

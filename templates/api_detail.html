@@ -120,15 +120,11 @@
         {{ end }}
 
         {{ if .SVG }}
-        <div id="relationships-svg" class="relative group">
+        {{ if .GraphURL }}
+        <div class="flex justify-end">{{ template "graph_link" . }}</div>
+        {{ end }}
+        <div id="relationships-svg">
             {{ .SVG }}
-            {{ if .GraphURL }}
-            <a href="{{ .GraphURL }}"
-                class="absolute bottom-0 right-0 p-2 text-gray-400 hover:text-gray-800 transition-colors"
-                title="Open in Graph Builder">
-                {{ .GraphIcon }}
-            </a>
-            {{ end }}
         </div>
         <script type="application/json" id="relationships-svg-meta">
             {{ .SVGMetadataJSON }}

@@ -51,7 +51,7 @@ type hiddenChip struct {
 	Ref  string
 }
 
-// svgTab is one of the internal/external tabs above a relationship view.
+// svgTab is one of the tabs above a relationship view.
 type svgTab struct {
 	Active bool
 	Name   string
@@ -64,16 +64,31 @@ type svgTab struct {
 // keyed by them, so that a param the view ignores cannot cache the same
 // diagram twice.
 type diagramView struct {
-	internal bool // the internal view, rather than the external one
+	name     string // the view= param that selects it, one of tabs
+	tabs     []viewTab
 	cacheKey string
 	render   func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error)
 	params   map[string]any // the view's controls, for relationships_svg.html
 }
 
+// viewTab names one of the views an entity's page offers.
+type viewTab struct {
+	name  string // the view= param that selects it
+	title string
+}
+
+var (
+	// containerTabs are the views of systems and domains.
+	containerTabs = []viewTab{{"external", "External"}, {"internal", "Internal"}}
+	// componentTabs are the views of components.
+	componentTabs = []viewTab{{"details", "Details"}, {"neighbors", "Neighbors"}}
+)
+
 // addDiagramView renders view, or takes it from the cache, and adds it to
 // params, together with its controls and the tabs that switch between the
-// views. It reports false if it failed and has written the error response.
-func (s *Server) addDiagramView(w http.ResponseWriter, r *http.Request, data *storeData, view diagramView, params map[string]any) bool {
+// views. It returns the diagram, or nil if it failed and has written the error
+// response.
+func (s *Server) addDiagramView(w http.ResponseWriter, r *http.Request, data *storeData, view diagramView, params map[string]any) *svg.Result {
 	svgResult, ok := data.lookupSVG(view.cacheKey)
 	if !ok {
 		ctx, cancel := s.withDotTimeout(r.Context())
@@ -83,30 +98,40 @@ func (s *Server) addDiagramView(w http.ResponseWriter, r *http.Request, data *st
 		if err != nil {
 			http.Error(w, "Failed to render SVG", http.StatusInternalServerError)
 			log.Printf("Failed to render SVG: %v", err)
-			return false
+			return nil
 		}
 		data.storeSVG(view.cacheKey, svgResult)
 	}
 	maps.Copy(params, view.params)
-	params["SVGTabs"] = []svgTab{
-		{Active: !view.internal, Name: "External", Href: setQueryParam(r, "view", "external").RequestURI()},
-		{Active: view.internal, Name: "Internal", Href: setQueryParam(r, "view", "internal").RequestURI()},
+	var tabs []svgTab
+	for _, t := range view.tabs {
+		tabs = append(tabs, svgTab{
+			Active: t.name == view.name,
+			Name:   t.title,
+			Href:   setQueryParam(r, "view", t.name).RequestURI(),
+		})
 	}
+	params["SVGTabs"] = tabs
 	params["SVG"] = template.HTML(svgResult.SVG)
 	metaJSON, err := s.svgMetadataJSON(r, svgResult.Metadata)
 	if err != nil {
 		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
 		log.Printf("Failed to create metadata JSON: %v", err)
-		return false
+		return nil
 	}
 	params["SVGMetadataJSON"] = metaJSON
-	return true
+	return svgResult
 }
 
 // parseSelection returns the s= values of r that are refs of kind.
 func parseSelection(r *http.Request, kind catalog.Kind) []*catalog.Ref {
+	return parseRefs(r, "s", kind)
+}
+
+// parseRefs returns the values of a param of r that are refs of kind.
+func parseRefs(r *http.Request, param string, kind catalog.Kind) []*catalog.Ref {
 	var refs []*catalog.Ref
-	for _, v := range r.URL.Query()["s"] {
+	for _, v := range r.URL.Query()[param] {
 		if ref, err := catalog.ParseRefAs(kind, v); err == nil {
 			refs = append(refs, ref)
 		}
@@ -143,6 +168,8 @@ func systemExternalView(r *http.Request, rp *repo.Repository, system *catalog.Sy
 	detail := svg.ParseDetailLevel(r.URL.Query().Get("detail"), svg.DetailAPIs)
 	opts := svg.NewSystemViewOptions(parseSelection(r, catalog.KindSystem), detail)
 	return diagramView{
+		name:     "external",
+		tabs:     containerTabs,
 		cacheKey: fmt.Sprintf("%s?s=%s&d=%s", system.GetRef(), refsKey(opts.SelectedSystems), opts.Detail),
 		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
 			return rd.SystemExternalGraph(ctx, system, opts)
@@ -171,7 +198,8 @@ func systemInternalView(r *http.Request, rp *repo.Repository, system *catalog.Sy
 		chips = append(chips, hiddenChip{Name: e.GetQName(), Ref: e.GetRef().String()})
 	}
 	return diagramView{
-		internal: true,
+		name:     "internal",
+		tabs:     containerTabs,
 		cacheKey: fmt.Sprintf("%s?i=true&l=%t&h=%s", system.GetRef(), opts.HideEdgeLabels, refsKey(opts.Hidden)),
 		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
 			return rd.SystemInternalGraph(ctx, system, opts)
@@ -228,6 +256,8 @@ func domainExternalView(r *http.Request, rp *repo.Repository, domain *catalog.Do
 	detail := svg.ParseDetailLevel(r.URL.Query().Get("detail"), svg.DetailSystems)
 	opts := svg.NewDomainViewOptions(parseSelection(r, catalog.KindDomain), detail)
 	return diagramView{
+		name:     "external",
+		tabs:     containerTabs,
 		cacheKey: fmt.Sprintf("%s?s=%s&d=%s", domain.GetRef(), refsKey(opts.SelectedDomains), opts.Detail),
 		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
 			return rd.DomainExternalGraph(ctx, domain, opts)
@@ -246,11 +276,70 @@ func domainExternalView(r *http.Request, rp *repo.Repository, domain *catalog.Do
 // params.
 func domainInternalView(domain *catalog.Domain) diagramView {
 	return diagramView{
-		internal: true,
+		name:     "internal",
+		tabs:     containerTabs,
 		cacheKey: domain.GetRef().String() + "?i=true",
 		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
 			return rd.DomainInternalGraph(ctx, domain)
 		},
+	}
+}
+
+// componentDetailsView is a component with everything it refers to: its owner,
+// system and subcomponents, its APIs as boxes, and its dependencies. baseURL is
+// the URL of the component. Its params:
+// - e= (expand): APIs to show with their consumers and providers
+func componentDetailsView(r *http.Request, component *catalog.Component, baseURL string) diagramView {
+	expanded := parseRefs(r, "e", catalog.KindAPI)
+	apiRefs := func(refs []*catalog.LabelRef) []*catalog.Ref {
+		out := make([]*catalog.Ref, len(refs))
+		for i, r := range refs {
+			out[i] = r.Ref
+		}
+		return out
+	}
+	return diagramView{
+		name:     "details",
+		tabs:     componentTabs,
+		cacheKey: fmt.Sprintf("%s?e=%s", component.GetRef(), refsKey(expanded)),
+		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
+			return rd.ComponentGraph(ctx, component, &svg.ComponentViewOptions{ExpandedAPIs: expanded})
+		},
+		params: map[string]any{
+			"ExpandOptions": expandOptions(baseURL,
+				apiRefs(component.Spec.ProvidesAPIs), apiRefs(component.Spec.ConsumesAPIs), expanded),
+		},
+	}
+}
+
+// componentNeighborsView is the components and resources around component,
+// with the APIs that connect them as ports. Its params list APIs whose providers
+// or consumers are drawn, or collapsed into one box, other than by default:
+// - expand=: consumed APIs with many providers, which are collapsed by default
+// - collapse=: consumed APIs with few providers
+// - cc=: APIs the component provides
+func componentNeighborsView(r *http.Request, rp *repo.Repository, component *catalog.Component) diagramView {
+	opts := svg.NewNeighborsViewOptions(rp, component,
+		parseRefs(r, svg.ParamExpand, catalog.KindAPI),
+		parseRefs(r, svg.ParamCollapse, catalog.KindAPI),
+		parseRefs(r, svg.ParamCollapseConsumers, catalog.KindAPI))
+	params := map[string]any{
+		// Shift-clicking an API is handled by its data-toggle, and shift-clicking
+		// anything else does nothing special.
+		"ShiftClickAction": "none",
+	}
+	if len(component.Spec.ProvidesAPIs)+len(component.Spec.ConsumesAPIs) > 0 {
+		params["DiagramHint"] = "Shift-click an API to collapse or expand its components."
+	}
+	return diagramView{
+		name: "neighbors",
+		tabs: componentTabs,
+		cacheKey: fmt.Sprintf("%s?n=true&p=%s&c=%s", component.GetRef(),
+			refsKey(opts.CollapseProviders), refsKey(opts.CollapseConsumers)),
+		render: func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error) {
+			return rd.ComponentNeighborsGraph(ctx, component, opts)
+		},
+		params: params,
 	}
 }
 

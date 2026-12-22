@@ -1,6 +1,6 @@
 // The SVG diagram embedded in entity pages and the graph page: its metadata
-// sidecar, clickable nodes, hoverable and pinnable edges, and the badges drawn
-// on nodes (badges.js), whose tooltips pin like an edge's.
+// sidecar, clickable nodes and API ports, hoverable and pinnable edges, and the
+// badges drawn on nodes (badges.js), whose tooltips pin like an edge's.
 //
 // The SVG itself comes from the server, either from graphviz or from the
 // built-in layout engine. Both label their elements the same way — nodes carry
@@ -17,7 +17,7 @@ import {
 let meta = emptyMeta();
 
 function emptyMeta() {
-    return { nodes: {}, edges: {}, clusters: {}, routes: { entities: {} } };
+    return { nodes: {}, edges: {}, clusters: {}, ports: {}, summaries: {}, routes: { entities: {} } };
 }
 
 /**
@@ -30,6 +30,8 @@ export function parseMetadata(text) {
         nodes: raw.nodes || {},
         edges: raw.edges || {},
         clusters: raw.clusters || {},
+        ports: raw.ports || {},
+        summaries: raw.summaries || {},
         routes: { entities: raw.routes?.entities || {} },
     };
 }
@@ -67,8 +69,8 @@ function searchRelatedEntities(entityRef) {
 
 /**
  * Returns the URL with entityRef added to its `key` list, or removed if it is
- * there already: the APIs a component page expands (e=), or the entities an
- * internal view hides (hide=).
+ * there already: the APIs a component page expands (e=) or collapses, or the
+ * entities an internal view hides (hide=).
  */
 export function toggleListParam(href, key, entityRef) {
     const url = new URL(href);
@@ -98,14 +100,15 @@ function toggleInDiagram(node, key, entityRef) {
 
 // Handles clicks on diagram nodes: a plain click navigates. Shift-click does
 // what the diagram's data-shift-click names (hiding the entity in an internal
-// view), or else expands an API on a component page, or searches for related
-// entities on the graph page.
+// view, or "none", which makes it a plain click), or else expands an API on a
+// component page, or searches for related entities on the graph page.
 function onClickNode(node, shiftKey) {
     const id = node.id;
     if (!id) return;
 
-    if (shiftKey) {
-        if (node.closest('[data-shift-click]')?.dataset.shiftClick === 'hide') {
+    const shiftAction = node.closest('[data-shift-click]')?.dataset.shiftClick;
+    if (shiftKey && shiftAction !== 'none') {
+        if (shiftAction === 'hide') {
             toggleInDiagram(node, 'hide', id);
             return;
         }
@@ -117,12 +120,27 @@ function onClickNode(node, shiftKey) {
         return;
     }
 
-    const url = meta.routes.entities[id];
+    openEntity(id);
+}
+
+function openEntity(ref) {
+    const url = meta.routes.entities[ref];
     if (!url) {
-        console.warn('No route defined for entity:', id);
+        console.warn('No route defined for entity:', ref);
         return;
     }
     window.location.href = url;
+}
+
+/**
+ * Highlights all ports of an API in the given diagram, and the lines attached
+ * to them, or none if ref is null. An API has a port per line, so this is what
+ * shows them as one.
+ */
+export function highlightAPI(svg, ref) {
+    svg.querySelectorAll('[data-api]').forEach(el => {
+        el.classList.toggle('api-highlight', el.dataset.api === ref);
+    });
 }
 
 // Id of the edge or badge kept highlighted by a click, or null if none is
@@ -181,11 +199,31 @@ function addDiagramListeners() {
     if (!svg || !claim(svg, 'svgListeners')) return;
 
     svg.addEventListener('click', e => {
+        // Shift-clicking an API in a neighbors view expands or collapses it. The
+        // server says which param that takes, and names the API unless the
+        // element is the API itself.
+        const toggle = e.shiftKey && e.target.closest('[data-toggle]');
+        if (toggle) {
+            toggleInDiagram(toggle, toggle.dataset.toggle, toggle.dataset.api || toggle.id);
+            return;
+        }
         // A badge sits on its node, but says something of its own: clicking it
         // pins its tooltip rather than opening the entity.
         const badge = e.target.closest('.node-badge');
         if (badge) {
             togglePinned(badge, badgeInfo(badge), e);
+            return;
+        }
+        // A box that stands for several entities has none to open: its pinned
+        // tooltip links to all of them.
+        const summary = e.target.closest('.summary-node');
+        if (summary) {
+            togglePinned(summary, meta.summaries[summary.id], e);
+            return;
+        }
+        const port = e.target.closest('.api-port');
+        if (port) {
+            openEntity(port.dataset.api);
             return;
         }
         const node = e.target.closest('.clickable-node');
@@ -210,6 +248,20 @@ function addDiagramListeners() {
             }
             return;
         }
+        const summary = event.target.closest('.summary-node');
+        if (summary) {
+            if (summary.id !== pinnedId) {
+                showTooltip(meta.summaries[summary.id], event);
+            }
+            return;
+        }
+        const port = event.target.closest('.api-port');
+        if (port) {
+            highlightAPI(svg, port.dataset.api);
+            // As for nodes, a click opens the entity.
+            showTooltip(meta.ports[port.id], event, { pinnable: false });
+            return;
+        }
         // Anywhere on the edge: an external view draws no edge labels, so
         // hovering the line is how an edge is read.
         const edge = event.target.closest('g.edge');
@@ -228,7 +280,12 @@ function addDiagramListeners() {
     });
 
     svg.addEventListener('mouseout', (event) => {
-        if (event.target.closest('g.edge') || event.target.closest('.clickable-node')) {
+        if (event.target.closest('.api-port')) {
+            highlightAPI(svg, null);
+            hideTooltip();
+            return;
+        }
+        if (event.target.closest('g.edge, .clickable-node, .summary-node')) {
             hideTooltip();
         }
     });

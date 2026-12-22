@@ -26,6 +26,9 @@ const (
 	DiagramResource
 )
 
+// componentColor is the default fill color of components.
+const componentColor = "#D2E5EF"
+
 func (r *render) fillColor(e catalog.Entity) string {
 	if c, ok := e.GetMetadata().Annotations[catalog.AnnotFillColor]; ok {
 		// explicit annotation overrides everything
@@ -54,7 +57,7 @@ func (r *render) fillColor(e catalog.Entity) string {
 	// Default colors
 	switch e.GetKind() {
 	case catalog.KindComponent:
-		return "#D2E5EF"
+		return componentColor
 	case catalog.KindSystem:
 		return "#A8CCDF"
 	case catalog.KindAPI:
@@ -211,20 +214,27 @@ func (r *render) nodeTooltipAttrs(e catalog.Entity) []dot.TooltipAttr {
 		if r.focalEntity == nil || !a.GetSystem().Equal(r.focalEntity.GetRef()) {
 			attrs = append(attrs, dot.TooltipAttr{Key: "system", Value: a.GetSystem().QName()})
 		}
-		attrs = append(attrs, dot.TooltipAttr{Key: "provided by", Value: strings.Join(names, ", ")})
+		if len(names) > 0 {
+			attrs = append(attrs, dot.TooltipAttr{Key: "provided by", Value: strings.Join(names, ", ")})
+		}
 	}
 	return attrs
 }
 
-func (r *render) nodeLayout(e catalog.Entity) dot.NodeLayout {
-	fillColor := r.fillColor(e)
-	borderColor := "#000000"
-	if strings.HasPrefix(fillColor, "#") {
-		// Use slightly darkened version of the fill color for borders.
-		if c, err := AdjustLightness(fillColor, 0.85); err == nil {
-			borderColor = c
+// boxBorderColor returns the border color of a box with the given fill: a
+// slightly darkened version of it, or black if it is a color name.
+func boxBorderColor(fill string) string {
+	if strings.HasPrefix(fill, "#") {
+		if c, err := AdjustLightness(fill, 0.85); err == nil {
+			return c
 		}
 	}
+	return "#000000"
+}
+
+func (r *render) nodeLayout(e catalog.Entity) dot.NodeLayout {
+	fillColor := r.fillColor(e)
+	borderColor := boxBorderColor(fillColor)
 	tooltipType := r.nodeTooltipType(e)
 	tooltipAttrs := r.nodeTooltipAttrs(e)
 	// Only attach a tooltip title when there is something else to show; this
