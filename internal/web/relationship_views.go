@@ -71,6 +71,9 @@ type diagramView struct {
 	cacheKey string
 	render   func(ctx context.Context, rd *svg.Renderer) (*svg.Result, error)
 	params   map[string]any // the view's controls, for relationships_svg.html
+	// linkViews names the view that the diagram's links to entities of a kind
+	// open. Kinds it leaves out open in their default view.
+	linkViews map[catalog.Kind]string
 }
 
 // viewTab names one of the views an entity's page offers.
@@ -120,7 +123,7 @@ func (s *Server) addDiagramView(w http.ResponseWriter, r *http.Request, data *st
 	}
 	params["SVGTabs"] = tabs
 	params["SVG"] = template.HTML(svgResult.SVG)
-	metaJSON, err := s.svgMetadataJSON(r, svgResult.Metadata)
+	metaJSON, err := s.svgMetadataJSON(r, svgResult.Metadata, view.linkViews)
 	if err != nil {
 		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
 		log.Printf("Failed to create metadata JSON: %v", err)
@@ -342,6 +345,8 @@ func componentNeighborsView(r *http.Request, rp *repo.Repository, component *cat
 			return rd.ComponentNeighborsGraph(ctx, component, opts)
 		},
 		params: params,
+		// Going from component to component stays in this view.
+		linkViews: map[catalog.Kind]string{catalog.KindComponent: "neighbors"},
 	}
 }
 

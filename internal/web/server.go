@@ -611,25 +611,40 @@ type svgMetadata struct {
 	Routes svgRoutes `json:"routes"`
 }
 
-// Builds the JSON SVG metadata object. This includes both the given SVGGraphMetadata
-// as well as "routes", i.e. the /ui URLs for all entities contained in the graph
-// or listed in its tooltips.
-func (s *Server) svgMetadataJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata) (template.JS, error) {
-	ctx := r.Context()
+// svgMetadataJSON builds the JSON SVG metadata object. This includes both the
+// given SVGGraphMetadata as well as "routes", i.e. the /ui URLs for all entities
+// contained in the graph or listed in its tooltips. linkViews names the view=
+// that links to entities of a kind open, for kinds that should not open in their
+// default view. It may be nil.
+func (s *Server) svgMetadataJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata, linkViews map[catalog.Kind]string) (template.JS, error) {
 	entities := make(map[string]string)
-	for _, p := range svgMeta.Ports {
-		u, err := toURLWithContext(ctx, p.Ref)
-		if err != nil {
-			return "", fmt.Errorf("could not create URL for %s: %v", p.Ref, err)
+	addRoute := func(refStr string) error {
+		if _, ok := entities[refStr]; ok {
+			return nil
 		}
-		entities[p.Ref] = u
+		ref, err := catalog.ParseRef(refStr)
+		if err != nil {
+			return fmt.Errorf("invalid ref %q in SVG metadata: %v", refStr, err)
+		}
+		u, err := toURLWithContext(r.Context(), ref)
+		if err != nil {
+			return fmt.Errorf("could not create URL for %s: %v", refStr, err)
+		}
+		if view := linkViews[ref.Kind]; view != "" {
+			u += "?" + url.Values{"view": {view}}.Encode()
+		}
+		entities[refStr] = u
+		return nil
+	}
+	for _, p := range svgMeta.Ports {
+		if err := addRoute(p.Ref); err != nil {
+			return "", err
+		}
 	}
 	for ref := range svgMeta.Nodes {
-		u, err := toURLWithContext(ctx, ref)
-		if err != nil {
-			return "", fmt.Errorf("could not create URL for %s: %v", ref, err)
+		if err := addRoute(ref); err != nil {
+			return "", err
 		}
-		entities[ref] = u
 	}
 	// Entities that tooltips list without drawing them are linked too.
 	tooltips := make([]dot.Tooltip, 0, len(svgMeta.Edges)+len(svgMeta.Summaries))
@@ -642,14 +657,9 @@ func (s *Server) svgMetadataJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata)
 	for _, t := range tooltips {
 		for _, sec := range t.Sections {
 			for _, item := range sec.Items {
-				if _, ok := entities[item.Ref]; ok {
-					continue
+				if err := addRoute(item.Ref); err != nil {
+					return "", err
 				}
-				u, err := toURLWithContext(ctx, item.Ref)
-				if err != nil {
-					return "", fmt.Errorf("could not create URL for %s: %v", item.Ref, err)
-				}
-				entities[item.Ref] = u
 			}
 		}
 	}
@@ -876,7 +886,7 @@ func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request, apiID string) 
 		data.storeSVG(cacheKey, svgResult)
 	}
 	params["SVG"] = template.HTML(svgResult.SVG)
-	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata)
+	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata, nil)
 	if err != nil {
 		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
 		log.Printf("Failed to create metadata JSON: %v", err)
@@ -961,7 +971,7 @@ func (s *Server) serveResource(w http.ResponseWriter, r *http.Request, resourceI
 		data.storeSVG(cacheKey, svgResult)
 	}
 	params["SVG"] = template.HTML(svgResult.SVG)
-	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata)
+	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata, nil)
 	if err != nil {
 		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
 		log.Printf("Failed to create metadata JSON: %v", err)
@@ -1157,7 +1167,7 @@ func (s *Server) renderGraphSVG(r *http.Request, data *storeData, selectedEntiti
 
 	params["SVG"] = template.HTML(svgResult.SVG)
 	params["SystemsAsClusters"] = systemsAsClusters
-	svgMeta, err := s.svgMetadataJSON(r, svgResult.Metadata)
+	svgMeta, err := s.svgMetadataJSON(r, svgResult.Metadata, nil)
 	if err != nil {
 		log.Printf("Failed to create metadata JSON: %v", err)
 	} else {

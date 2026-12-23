@@ -296,6 +296,21 @@ func TestComponentDetail_NeighborsView(t *testing.T) {
 			t.Errorf("port %s: no route for %s", id, p.Ref)
 		}
 	}
+
+	// Clicking a component stays in the view, and only that view's links say so.
+	for ref, want := range map[string]string{
+		"component:consumer": "/ui/components/consumer?view=neighbors",
+		"resource:db":        "/ui/resources/db",
+		"api:own-api":        "/ui/apis/own-api",
+	} {
+		if got := meta.Routes.Entities[ref]; got != want {
+			t.Errorf("neighbors view: route for %s = %q, want %q", ref, got, want)
+		}
+	}
+	details := relationshipsMeta(t, get("?e=api:own-api"))
+	if got, want := details.Routes.Entities["component:consumer"], "/ui/components/consumer"; got != want {
+		t.Errorf("details view: route for consumer = %q, want %q", got, want)
+	}
 }
 
 // Following the data-toggle of an API, as the frontend does on shift-click,
@@ -1502,7 +1517,7 @@ func TestTooltipRoutesKeepTheGitRef(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r = r.WithContext(context.WithValue(r.Context(), ctxRef, "feature/x"))
 
-	js, err := (&Server{}).svgMetadataJSON(r, meta)
+	js, err := (&Server{}).svgMetadataJSON(r, meta, nil)
 	if err != nil {
 		t.Fatalf("svgMetadataJSON: %v", err)
 	}
@@ -1512,6 +1527,27 @@ func TestTooltipRoutesKeepTheGitRef(t *testing.T) {
 	}
 	if u := got.Routes.Entities["api:b-api"]; u != "/ui/ref/feature/x/-/apis/b-api" {
 		t.Errorf("route = %q, want it within the ref", u)
+	}
+}
+
+// The same goes for the links of a neighbors view, which name the view as well.
+func TestNeighborRoutesKeepTheGitRef(t *testing.T) {
+	src := &multiRefSource{
+		defaultRef: "main",
+		stores: map[string]*store.DiskStore{
+			"main": store.NewDiskStore("../../testdata/test1"),
+			"v1.0": store.NewDiskStore("../../testdata/neighbors"),
+		},
+	}
+	h := newTestServerWithOpts(t, ServerOptions{}, src).Handler()
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/ui/ref/v1.0/-/components/focal?view=neighbors", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d", rr.Code)
+	}
+	meta := relationshipsMeta(t, rr.Body.String())
+	if got, want := meta.Routes.Entities["component:consumer"], "/ui/ref/v1.0/-/components/consumer?view=neighbors"; got != want {
+		t.Errorf("route = %q, want %q", got, want)
 	}
 }
 
