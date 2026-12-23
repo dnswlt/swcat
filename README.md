@@ -30,7 +30,8 @@ adjust the level of detail (from domains down to individual APIs and components)
 and filter which neighbors are shown, while internal views let you hide edge
 labels or individual entities interactively or via annotations. Clicking a node
 navigates to that entity, and hovering or clicking an edge lists all
-relationships it represents.
+relationships it represents. See
+[Diagrams](https://dnswlt.github.io/swcat/user-guide/diagrams/) in the user guide.
 
 ### Linting and drift detection
 

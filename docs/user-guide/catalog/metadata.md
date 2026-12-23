@@ -49,6 +49,8 @@ The valid `metadata` fields are the following:
     See [Structured annotations](annotations.md), and the k8s documentation for
     [annotations](https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/).
 
+<a id="display-annotations"></a>
+
 !!! tip
     There are a few well-known annotations that can be used to control the display
     of entities in the UI:

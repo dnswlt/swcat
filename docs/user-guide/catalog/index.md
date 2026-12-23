@@ -6,11 +6,12 @@ document separator, `---`).
 Its data format follows the Kubernetes Resource Model (KRM), using the familiar
 `apiVersion`, `kind`, `metadata`, and `spec` fields.
 
-For details on the common fields, see:
+For details on the common fields and editor support, see:
 
 * [Metadata](metadata.md)
 * [Structured annotations](annotations.md)
 * [Entity References](entity-references.md)
+* [Editor setup](editor-setup.md)
 
 Supported entity kinds are a subset of the
 [backstage.io software catalog](https://backstage.io/docs/features/software-catalog/descriptor-format),

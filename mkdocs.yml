@@ -11,7 +11,6 @@ theme:
   name: material
   features:
     - navigation.tabs
-    - navigation.sections
     - navigation.top
     - navigation.indexes
 
@@ -21,6 +20,8 @@ nav:
   - 'Getting started': 'getting-started.md'
   - 'User guide':
     - 'Overview': 'user-guide/index.md'
+    - 'Diagrams': 'user-guide/diagrams.md'
+    - 'Query syntax': 'user-guide/query-syntax.md'
     - 'Catalog': 
       - 'user-guide/catalog/index.md'
       - 'Metadata': 'user-guide/catalog/metadata.md'
@@ -33,15 +34,6 @@ nav:
       - 'Resource': 'user-guide/catalog/resource.md'
       - 'API': 'user-guide/catalog/api.md'
       - 'Group': 'user-guide/catalog/group.md'
-    - 'Configuration': 'user-guide/configuration.md'
-    - 'Command-line flags': 'user-guide/command-line.md'
-    - 'Starlark links': 'user-guide/starlark-links.md'
-    - 'Custom content': 'user-guide/custom-content.md'
-    - 'Plugins':
-      - 'user-guide/plugins/index.md'
-      - 'AsyncAPI Importer': 'user-guide/plugins/asyncapi.md'
-      - 'gRPC Plugins': 'user-guide/plugins/grpc.md'
-      - 'JFrog Xray BOM': 'user-guide/plugins/jfrog-xray.md'
     - 'Linting':
       - 'user-guide/linting/index.md'
       - 'CEL Rules': 'user-guide/linting/cel.md'
@@ -49,8 +41,16 @@ nav:
       - 'Prometheus Scan': 'user-guide/linting/prometheus.md'
       - 'Kubernetes Scan (experimental)': 'user-guide/linting/kubernetes.md'
       - 'Bitbucket Scan': 'user-guide/linting/bitbucket.md'
+    - 'Configuration': 'user-guide/configuration.md'
+    - 'Command-line flags': 'user-guide/command-line.md'
     - 'Remote catalogs': 'user-guide/remote-catalog.md'
-    - 'Query syntax': 'user-guide/query-syntax.md'
+    - 'Starlark links': 'user-guide/starlark-links.md'
+    - 'Custom content': 'user-guide/custom-content.md'
+    - 'Plugins':
+      - 'user-guide/plugins/index.md'
+      - 'AsyncAPI Importer': 'user-guide/plugins/asyncapi.md'
+      - 'gRPC Plugins': 'user-guide/plugins/grpc.md'
+      - 'JFrog Xray BOM': 'user-guide/plugins/jfrog-xray.md'
     - 'JSON API': 'user-guide/json-api.md'
 
 # Extensions (optional but recommended for a better experience)
