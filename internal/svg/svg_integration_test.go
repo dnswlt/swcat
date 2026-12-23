@@ -160,3 +160,18 @@ func TestSystemInternalGraph_WithDot(t *testing.T) {
 	}
 
 }
+
+// A component can refer to an API twice, once with a label. dot fails to route
+// such edges if their minlen is 0, so an empty config must not lead to that.
+func TestSystemInternalGraph_WithDot_RepeatedReferences(t *testing.T) {
+	r, err := repo.Load(store.NewDiskStore("../../testdata/references"), nil, repo.Config{})
+	if err != nil {
+		t.Fatalf("failed to load repository: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	renderer := NewRenderer(r, dot.NewRunner("dot"), Config{})
+	if _, err := renderer.SystemInternalGraph(ctx, r.System(&catalog.Ref{Name: "main"}), nil); err != nil {
+		t.Errorf("SystemInternalGraph: %v", err)
+	}
+}

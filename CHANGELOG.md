@@ -30,7 +30,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before
   is ignored. It could break diagrams, or inject scripts and links into them.
 - "Expand APIs" on component pages keeps the other parameters of the URL.
 - The default edge lengths of diagrams also apply to catalogs without a
-  `swcat.yml`.
+  `swcat.yml`. Without them, graphviz could fail on diagrams in which a component
+  refers to the same API twice, once with a label.
 
 ## [0.21.2] - 2026-12-22
 
