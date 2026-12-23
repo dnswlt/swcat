@@ -98,6 +98,12 @@ The `svg` section allows you to customize the appearance of the generated SVG di
     graph views. Default: `3`.
 * `compactEdgeMinLen`: The minimum edge length in dense graph views (a system's
     internal view, ad-hoc graphs, a component with expanded APIs). Default: `1`.
+* `neighborsMaxProviders`: The number of providers up to which a component's
+    Neighbors view draws the providers of an API the component consumes. More
+    are collapsed into a single box, which a shift-click expands. To never
+    collapse them, set a number that no API reaches. Default: `3`.
+* `neighborsMaxConsumers`: The same for the consumers of an API the component
+    provides. Default: `10`.
 
 ## UI Configuration
 
@@ -151,6 +157,9 @@ svg:
   # Show the API version in consumedApis/providedApis references, if specified
   # and unless an explicit label is present.
   showVersionAsLabel: false
+  # Collapse the consumers of an API in the Neighbors view if there are more
+  # than 20.
+  neighborsMaxConsumers: 20
 catalog:
   annotationBasedLinks:
     # Auto-generates an entry in the "Links" section of every entity detail page

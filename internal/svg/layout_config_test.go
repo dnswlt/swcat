@@ -80,3 +80,17 @@ func TestStereotypeLabelsUnmarshalYAMLErrors(t *testing.T) {
 		})
 	}
 }
+
+// The server renders with an empty Config if the catalog has no swcat.yml.
+func TestNewRenderer_FillsInDefaults(t *testing.T) {
+	limits := func(c Config) [4]int {
+		c = NewRenderer(nil, nil, c).config
+		return [4]int{c.NormalEdgeMinLen, c.CompactEdgeMinLen, c.NeighborsMaxProviders, c.NeighborsMaxConsumers}
+	}
+	if got, want := limits(Config{}), [4]int{3, 1, 3, 10}; got != want {
+		t.Errorf("empty config: got %v, want %v", got, want)
+	}
+	if got, want := limits(Config{NormalEdgeMinLen: 2, NeighborsMaxProviders: -1, NeighborsMaxConsumers: 20}), [4]int{2, 1, 3, 20}; got != want {
+		t.Errorf("partial config: got %v, want %v", got, want)
+	}
+}

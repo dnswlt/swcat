@@ -31,7 +31,7 @@ func TestGenerateComponentSVG_WithDot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cfg := DefaultConfig()
+	cfg := Config{}
 	renderer := NewRenderer(repo, dot.NewRunner("dot"), cfg)
 	res, err := renderer.ComponentGraph(ctx, comp, nil)
 	if err != nil {
@@ -89,7 +89,7 @@ func TestGraph_WithDot_SystemsAsClusters(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cfg := DefaultConfig()
+	cfg := Config{}
 	renderer := NewRenderer(repo, dot.NewRunner("dot"), cfg)
 	// Pass only the component — its system should be discovered implicitly and rendered as a cluster.
 	res, err := renderer.Graph(ctx, []catalog.Entity{comp}, GraphOptions{SystemsAsClusters: true})
@@ -135,7 +135,7 @@ func TestSystemInternalGraph_WithDot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cfg := DefaultConfig()
+	cfg := Config{}
 	renderer := NewRenderer(repo, dot.NewRunner("dot"), cfg)
 	res, err := renderer.SystemInternalGraph(ctx, system, nil)
 	if err != nil {

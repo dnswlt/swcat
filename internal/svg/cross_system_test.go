@@ -67,7 +67,7 @@ func arrowFill(t *testing.T, svg []byte, id string) string {
 // a hollow head.
 func TestSystemExternalGraph_CrossSystemProvider(t *testing.T) {
 	r := providerRepo(t)
-	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	renderer := NewRenderer(r, &mockRunner{}, Config{})
 	for _, sys := range []string{"sys-a", "sys-b"} {
 		res, err := renderer.SystemExternalGraph(context.Background(), r.System(&catalog.Ref{Name: sys}), NewSystemViewOptions(nil, DetailAll))
 		if err != nil {
@@ -95,7 +95,7 @@ func TestSystemExternalGraph_CrossSystemProvider(t *testing.T) {
 // normal head, and its tooltip lists the two APIs in separate sections.
 func TestSystemExternalGraph_ProvidesAndUsesShareAnArrow(t *testing.T) {
 	r := providerRepo(t)
-	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	renderer := NewRenderer(r, &mockRunner{}, Config{})
 	res, err := renderer.SystemExternalGraph(context.Background(), r.System(&catalog.Ref{Name: "sys-a"}), NewSystemViewOptions(nil, DetailSystems))
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +136,7 @@ func TestSystemExternalGraph_DetailAPIsProvidersBeforeConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	renderer := NewRenderer(r, &mockRunner{}, Config{})
 	for _, sys := range []string{"sys-a", "sys-b"} {
 		res, err := renderer.SystemExternalGraph(context.Background(),
 			r.System(&catalog.Ref{Name: sys}), NewSystemViewOptions(nil, DetailAPIs))
@@ -160,7 +160,7 @@ func TestSystemExternalGraph_DetailAPIsProvidersBeforeConsumers(t *testing.T) {
 // In the internal views, both ends name the other system in their tooltips.
 func TestSystemInternalGraph_OtherSystemsIncludeProviders(t *testing.T) {
 	r := providerRepo(t)
-	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	renderer := NewRenderer(r, &mockRunner{}, Config{})
 	for _, tc := range []struct {
 		system, node string
 		want         dot.TooltipRow
@@ -182,7 +182,7 @@ func TestSystemInternalGraph_OtherSystemsIncludeProviders(t *testing.T) {
 // The domain external view draws an arrow between the two systems.
 func TestDomainExternalGraph_CrossSystemProvider(t *testing.T) {
 	r := providerRepo(t)
-	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	renderer := NewRenderer(r, &mockRunner{}, Config{})
 	res, err := renderer.DomainExternalGraph(context.Background(), r.Domain(&catalog.Ref{Name: "dom-b"}), NewDomainViewOptions(nil, DetailSystems))
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestSystemExternalGraph_DependentsOfConnectedComponent(t *testing.T) {
 	if err := r.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	res, err := NewRenderer(r, &mockRunner{}, DefaultConfig()).SystemExternalGraph(
+	res, err := NewRenderer(r, &mockRunner{}, Config{}).SystemExternalGraph(
 		context.Background(), r.System(&catalog.Ref{Name: "sys-a"}), NewSystemViewOptions(nil, DetailAll))
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestSystemExternalGraph_DependentsOfConnectedComponent(t *testing.T) {
 // would only repeat their name in it.
 func TestComponentGraph_TooltipsOnlyOnAPIs(t *testing.T) {
 	r := providerRepo(t)
-	res, err := NewRenderer(r, &mockRunner{}, DefaultConfig()).ComponentGraph(
+	res, err := NewRenderer(r, &mockRunner{}, Config{}).ComponentGraph(
 		context.Background(), r.Component(&catalog.Ref{Name: "comp-a"}), nil)
 	if err != nil {
 		t.Fatal(err)

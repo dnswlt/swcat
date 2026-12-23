@@ -23,7 +23,7 @@ func NewRenderer(r *repo.Repository, runner dot.Runner, config Config) *Renderer
 	return &Renderer{
 		repo:   r,
 		runner: runner,
-		config: config,
+		config: config.withDefaults(),
 	}
 }
 

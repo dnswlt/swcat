@@ -22,7 +22,7 @@ func externalRenderer(t *testing.T, dir string) (*Renderer, *repo.Repository) {
 	if err != nil {
 		t.Fatalf("failed to load repository: %v", err)
 	}
-	return NewRenderer(r, nil, DefaultConfig()), r
+	return NewRenderer(r, nil, Config{}), r
 }
 
 // The frontend resolves clicks, tooltips and routes from the SVG's ids and
@@ -181,7 +181,7 @@ func containsClass(classes []string, want string) bool {
 func TestArrowsAggregatePerBoxPair(t *testing.T) {
 	r := flightsRepo(t)
 	sys := r.System(&catalog.Ref{Name: "flights-tickets"})
-	renderer := NewRenderer(r, nil, DefaultConfig())
+	renderer := NewRenderer(r, nil, Config{})
 
 	for _, detail := range []DetailLevel{DetailSystems, DetailAPIs, DetailAll} {
 		res, err := renderer.SystemExternalGraph(context.Background(), sys,
@@ -207,7 +207,7 @@ func TestArrowsAggregatePerBoxPair(t *testing.T) {
 func TestLabelsOnlyWhereTheirEntitiesAreDrawn(t *testing.T) {
 	r := flightsRepo(t)
 	sys := r.System(&catalog.Ref{Name: "flights-tickets"})
-	renderer := NewRenderer(r, nil, DefaultConfig())
+	renderer := NewRenderer(r, nil, Config{})
 
 	for _, detail := range []DetailLevel{DetailSystems, DetailAPIs} {
 		res, err := renderer.SystemExternalGraph(context.Background(), sys,
@@ -234,7 +234,7 @@ func TestLabelsOnlyWhereTheirEntitiesAreDrawn(t *testing.T) {
 func TestSingleRelationshipKeepsItsLabel(t *testing.T) {
 	r := flightsRepo(t)
 	sys := r.System(&catalog.Ref{Name: "flights-tickets"})
-	renderer := NewRenderer(r, nil, DefaultConfig())
+	renderer := NewRenderer(r, nil, Config{})
 
 	res, err := renderer.SystemExternalGraph(context.Background(), sys,
 		NewSystemViewOptions(nil, DetailAll))
@@ -255,7 +255,7 @@ func TestSingleRelationshipKeepsItsLabel(t *testing.T) {
 func TestCollapsedArrowsNameTheirAPIs(t *testing.T) {
 	r := flightsRepo(t)
 	sys := r.System(&catalog.Ref{Name: "flights-tickets"})
-	renderer := NewRenderer(r, nil, DefaultConfig())
+	renderer := NewRenderer(r, nil, Config{})
 
 	res, err := renderer.SystemExternalGraph(context.Background(), sys,
 		NewSystemViewOptions(nil, DetailSystems))
@@ -283,7 +283,7 @@ func TestCollapsedArrowsNameTheirAPIs(t *testing.T) {
 func TestDomainArrowsNameTheirAPIs(t *testing.T) {
 	r := flightsRepo(t)
 	dom := r.Domain(&catalog.Ref{Name: "flights"})
-	renderer := NewRenderer(r, nil, DefaultConfig())
+	renderer := NewRenderer(r, nil, Config{})
 
 	res, err := renderer.DomainExternalGraph(context.Background(), dom,
 		NewDomainViewOptions(nil, DetailDomains))
@@ -341,7 +341,7 @@ func TestDetailAPIsArrowsNameConsumers(t *testing.T) {
 func TestDrawnEndsAreNotListed(t *testing.T) {
 	r := flightsRepo(t)
 	sys := r.System(&catalog.Ref{Name: "flights-tickets"})
-	renderer := NewRenderer(r, nil, DefaultConfig())
+	renderer := NewRenderer(r, nil, Config{})
 
 	res, err := renderer.SystemExternalGraph(context.Background(), sys,
 		NewSystemViewOptions(nil, DetailAPIs))
@@ -434,7 +434,7 @@ func TestMutualDependencyHasAnArrowPerDirection(t *testing.T) {
 func TestComponentEdgeLengthFollowsExpansion(t *testing.T) {
 	_, r := externalRenderer(t, "../../testdata/mutual")
 	comp := r.Component(&catalog.Ref{Name: "a-service"})
-	cfg := DefaultConfig()
+	cfg := Config{}
 	cfg.NormalEdgeMinLen, cfg.CompactEdgeMinLen = 3, 1
 	rd := &render{Renderer: NewRenderer(r, nil, cfg), kind: DiagramComponent, focalEntity: comp}
 

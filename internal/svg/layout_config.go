@@ -15,6 +15,7 @@ type NodeColorsConfig struct {
 	Types  map[string]ColorString            `yaml:"types"`
 }
 
+// Config configures how diagrams look. Its zero value is ready to use.
 type Config struct {
 	// Labels whose values should be displayed as <<stereotypes>> in node labels.
 	StereotypeLabels []StereotypeLabel `yaml:"stereotypeLabels"`
@@ -26,26 +27,37 @@ type Config struct {
 	// Include the API version in labelled references if specified and if no
 	// explicit label is specified.
 	ShowVersionAsLabel bool `yaml:"showVersionAsLabel"`
-	// Minimum edge length (graphviz minlen) for standard graph views. Default: 3.
+	// Minimum edge length (graphviz minlen) for standard graph views.
+	// If not positive, 3 is used.
 	NormalEdgeMinLen int `yaml:"normalEdgeMinLen"`
 	// Minimum edge length (graphviz minlen) for dense graph views (system
-	// internal, ad-hoc, a component with expanded APIs). Default: 1.
+	// internal, ad-hoc, a component with expanded APIs). If not positive, 1 is
+	// used.
 	CompactEdgeMinLen int `yaml:"compactEdgeMinLen"`
+	// Number of providers up to which the neighbors view of a component draws
+	// those of an API it consumes. A single box stands for more. The limit is
+	// low, since who consumes an API depends on the API rather than on which of
+	// its providers answers. If not positive, 3 is used.
+	NeighborsMaxProviders int `yaml:"neighborsMaxProviders"`
+	// The same for the consumers of an API the component provides. They matter
+	// more, since a change of the component affects them. If not positive,
+	// 10 is used.
+	NeighborsMaxConsumers int `yaml:"neighborsMaxConsumers"`
 }
 
-func DefaultConfig() Config {
-	c := Config{}
-	c.ApplyDefaults()
+// withDefaults returns c with the defaults filled in. NewRenderer calls it, so
+// nothing that creates a Config has to.
+func (c Config) withDefaults() Config {
+	setDefault := func(v *int, def int) {
+		if *v <= 0 {
+			*v = def
+		}
+	}
+	setDefault(&c.NormalEdgeMinLen, 3)
+	setDefault(&c.CompactEdgeMinLen, 1)
+	setDefault(&c.NeighborsMaxProviders, 3)
+	setDefault(&c.NeighborsMaxConsumers, 10)
 	return c
-}
-
-func (c *Config) ApplyDefaults() {
-	if c.NormalEdgeMinLen == 0 {
-		c.NormalEdgeMinLen = 3
-	}
-	if c.CompactEdgeMinLen == 0 {
-		c.CompactEdgeMinLen = 1
-	}
 }
 
 // StereotypeLabel names a label whose value is shown as a «stereotype».

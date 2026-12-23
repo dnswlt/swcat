@@ -12,9 +12,10 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before
   dialog to jump directly to any entity by name.
 - Component pages have a "Neighbors" tab: a diagram of the components and
   resources directly connected to the component, with APIs as numbered ports on
-  the component that provides them. A consumed API with more than three
-  providers is collapsed into a single box. Shift-clicking an API collapses or
-  expands its providers, or the consumers of an API the component provides.
+  the component that provides them. Where a consumed API has more than three
+  providers, or a provided one more than ten consumers, a single box stands for
+  them. Shift-clicking an API collapses or expands them. The limits can be set in
+  `swcat.yml` (`svg.neighborsMaxProviders` and `svg.neighborsMaxConsumers`).
 
 ### Changed
 
@@ -28,6 +29,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases before
 - A `swcat/fillcolor` annotation that is not a color name or a 6-digit hex code
   is ignored. It could break diagrams, or inject scripts and links into them.
 - "Expand APIs" on component pages keeps the other parameters of the URL.
+- The default edge lengths of diagrams also apply to catalogs without a
+  `swcat.yml`.
 
 ## [0.21.2] - 2026-12-22
 

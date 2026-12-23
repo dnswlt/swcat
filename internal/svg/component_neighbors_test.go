@@ -42,7 +42,7 @@ func TestCollectComponentNeighbors(t *testing.T) {
 		t.Fatal("focal not found")
 	}
 	rd := &render{Renderer: renderer, kind: DiagramComponent, focalEntity: focal}
-	m := rd.collectComponentNeighbors(focal, NewNeighborsViewOptions(r, focal, nil, nil, nil))
+	m := rd.collectComponentNeighbors(focal, &NeighborsViewOptions{})
 
 	check := func(what string, got, want []string) {
 		t.Helper()
@@ -110,7 +110,7 @@ func checkContract(t *testing.T, res *Result) {
 func TestComponentNeighborsGraph(t *testing.T) {
 	renderer, r := externalRenderer(t, "../../testdata/neighbors")
 	focal := r.Component(&catalog.Ref{Name: "focal"})
-	res, err := renderer.ComponentNeighborsGraph(context.Background(), focal, NewNeighborsViewOptions(r, focal, nil, nil, nil))
+	res, err := renderer.ComponentNeighborsGraph(context.Background(), focal, &NeighborsViewOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,9 +179,9 @@ func TestComponentNeighborsGraph_WholeCatalog(t *testing.T) {
 				provided = append(provided, a.Ref)
 			}
 			for name, opts := range map[string]*NeighborsViewOptions{
-				"default":   NewNeighborsViewOptions(r, c, nil, nil, nil),
-				"expanded":  NewNeighborsViewOptions(r, c, consumed, nil, nil),
-				"collapsed": NewNeighborsViewOptions(r, c, nil, consumed, provided),
+				"default":   {},
+				"expanded":  {Expand: consumed, ExpandConsumers: provided},
+				"collapsed": {Collapse: consumed, CollapseConsumers: provided},
 			} {
 				res, err := renderer.ComponentNeighborsGraph(context.Background(), c, opts)
 				if err != nil {
@@ -221,14 +221,15 @@ func TestPortColors(t *testing.T) {
 }
 
 func TestNeighborsCollapse(t *testing.T) {
-	renderer, r := externalRenderer(t, "../../testdata/neighbors")
+	_, r := externalRenderer(t, "../../testdata/neighbors")
 	wide := []*catalog.Ref{{Kind: catalog.KindAPI, Name: "wide-api", Namespace: catalog.DefaultNamespace}}
 	hub := []*catalog.Ref{{Kind: catalog.KindAPI, Name: "hub-api", Namespace: catalog.DefaultNamespace}}
 
 	tests := []struct {
-		name                                string
-		expand, collapse, collapseConsumers []*catalog.Ref
-		using, used                         []string
+		name         string
+		maxConsumers int // the default if 0
+		opts         NeighborsViewOptions
+		using, used  []string
 	}{
 		{
 			// wide-1 keeps a box, but only for the dependsOn.
@@ -237,24 +238,48 @@ func TestNeighborsCollapse(t *testing.T) {
 			used:  []string{"wide-3: -> hub-api", "4 providers: -> wide-api"},
 		},
 		{
-			name: "expand", expand: wide,
+			name: "expand", opts: NeighborsViewOptions{Expand: wide},
 			using: []string{"wide-2: <- hub-api, -> wide-api"},
 			used: []string{"wide-1: <- hub-api, -> wide-api, ->", "wide-3: -> hub-api, -> wide-api",
 				"wide-4: -> wide-api"},
 		},
 		{
 			// hub provides and consumes hub-api, whose sides collapse on their own.
-			name: "collapse few providers", collapse: hub,
+			name: "collapse few providers", opts: NeighborsViewOptions{Collapse: hub},
 			using: []string{"wide-1: <- hub-api, ->", "wide-2: <- hub-api"},
 			used:  []string{"1 provider: -> hub-api", "4 providers: -> wide-api"},
 		},
 		{
-			name: "collapse consumers", collapseConsumers: hub,
+			name: "collapse few consumers", opts: NeighborsViewOptions{CollapseConsumers: hub},
 			using: []string{"2 consumers: <- hub-api"},
 			used:  []string{"wide-3: -> hub-api", "4 providers: -> wide-api", "wide-1: ->"},
 		},
 		{
-			name: "refs that change nothing", expand: hub, collapse: wide, collapseConsumers: wide,
+			name:  "refs that change nothing",
+			opts:  NeighborsViewOptions{Expand: hub, Collapse: wide, ExpandConsumers: hub, CollapseConsumers: wide},
+			using: []string{"wide-1: <- hub-api, ->", "wide-2: <- hub-api"},
+			used:  []string{"wide-3: -> hub-api", "4 providers: -> wide-api"},
+		},
+		{
+			name: "many consumers are collapsed by default", maxConsumers: 1,
+			using: []string{"2 consumers: <- hub-api"},
+			used:  []string{"wide-3: -> hub-api", "4 providers: -> wide-api", "wide-1: ->"},
+		},
+		{
+			name: "as many consumers as allowed", maxConsumers: 2,
+			using: []string{"wide-1: <- hub-api, ->", "wide-2: <- hub-api"},
+			used:  []string{"wide-3: -> hub-api", "4 providers: -> wide-api"},
+		},
+		{
+			// A link that collapsed few consumers does not expand them once
+			// they are many, and the providers have a param of their own.
+			name: "refs that change nothing about many consumers", maxConsumers: 1,
+			opts:  NeighborsViewOptions{Expand: hub, CollapseConsumers: hub},
+			using: []string{"2 consumers: <- hub-api"},
+			used:  []string{"wide-3: -> hub-api", "4 providers: -> wide-api", "wide-1: ->"},
+		},
+		{
+			name: "expand consumers", maxConsumers: 1, opts: NeighborsViewOptions{ExpandConsumers: hub},
 			using: []string{"wide-1: <- hub-api, ->", "wide-2: <- hub-api"},
 			used:  []string{"wide-3: -> hub-api", "4 providers: -> wide-api"},
 		},
@@ -262,8 +287,9 @@ func TestNeighborsCollapse(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			c := r.Component(&catalog.Ref{Name: "hub"})
+			renderer := NewRenderer(r, nil, Config{NeighborsMaxConsumers: tc.maxConsumers})
 			rd := &render{Renderer: renderer, kind: DiagramComponent, focalEntity: c}
-			m := rd.collectComponentNeighbors(c, NewNeighborsViewOptions(r, c, tc.expand, tc.collapse, tc.collapseConsumers))
+			m := rd.collectComponentNeighbors(c, &tc.opts)
 			if got := describe(m.using); !slices.Equal(got, tc.using) {
 				t.Errorf("using:\n got %q\nwant %q", got, tc.using)
 			}
@@ -277,21 +303,24 @@ func TestNeighborsCollapse(t *testing.T) {
 // wide-1 is one of the four providers of the API it consumes. The three others
 // are not too many.
 func TestNeighborsCollapse_ComponentItselfDoesNotCount(t *testing.T) {
-	_, r := externalRenderer(t, "../../testdata/neighbors")
+	renderer, r := externalRenderer(t, "../../testdata/neighbors")
 	c := r.Component(&catalog.Ref{Name: "wide-1"})
-	if opts := NewNeighborsViewOptions(r, c, nil, nil, nil); len(opts.CollapseProviders) != 0 {
-		t.Errorf("collapsed %v, want nothing", opts.CollapseProviders)
+	rd := &render{Renderer: renderer, kind: DiagramComponent, focalEntity: c}
+	m := rd.collectComponentNeighbors(c, &NeighborsViewOptions{})
+	for _, n := range slices.Concat(m.using, m.used) {
+		if n.entity == nil {
+			t.Errorf("%s: collapsed, want no collapsed API", n.name())
+		}
 	}
 }
 
 // Components have their stereotype, APIs drawn as boxes do not.
 func TestComponentNeighborsGraph_NoStereotypeOnAPIs(t *testing.T) {
 	_, r := externalRenderer(t, "../../testdata/neighbors")
-	config := DefaultConfig()
-	config.StereotypeLabels = []StereotypeLabel{{Label: "since"}}
+	config := Config{StereotypeLabels: []StereotypeLabel{{Label: "since"}}}
 	focal := r.Component(&catalog.Ref{Name: "focal"})
 	res, err := NewRenderer(r, nil, config).ComponentNeighborsGraph(context.Background(), focal,
-		NewNeighborsViewOptions(r, focal, nil, nil, nil))
+		&NeighborsViewOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +338,7 @@ func TestComponentNeighborsGraph_NoStereotypeOnAPIs(t *testing.T) {
 func TestComponentNeighborsGraph_CollapsedLabels(t *testing.T) {
 	renderer, r := externalRenderer(t, "../../testdata/neighbors")
 	hub := r.Component(&catalog.Ref{Name: "hub"})
-	res, err := renderer.ComponentNeighborsGraph(context.Background(), hub, NewNeighborsViewOptions(r, hub, nil, nil, nil))
+	res, err := renderer.ComponentNeighborsGraph(context.Background(), hub, &NeighborsViewOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +400,7 @@ func TestComponentNeighborsGraph_References(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			focal := r.Component(&catalog.Ref{Name: tc.focal})
 			res, err := renderer.ComponentNeighborsGraph(context.Background(), focal,
-				NewNeighborsViewOptions(r, focal, nil, tc.collapse, tc.collapseConsumers))
+				&NeighborsViewOptions{Collapse: tc.collapse, CollapseConsumers: tc.collapseConsumers})
 			if err != nil {
 				t.Fatal(err)
 			}

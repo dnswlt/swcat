@@ -324,12 +324,15 @@ func componentDetailsView(r *http.Request, component *catalog.Component) diagram
 // or consumers are drawn, or collapsed into one box, other than by default:
 // - expand=: consumed APIs with many providers, which are collapsed by default
 // - collapse=: consumed APIs with few providers
-// - cc=: APIs the component provides
-func componentNeighborsView(r *http.Request, rp *repo.Repository, component *catalog.Component) diagramView {
-	opts := svg.NewNeighborsViewOptions(rp, component,
-		parseRefs(r, svg.ParamExpand, catalog.KindAPI),
-		parseRefs(r, svg.ParamCollapse, catalog.KindAPI),
-		parseRefs(r, svg.ParamCollapseConsumers, catalog.KindAPI))
+// - ec=: provided APIs with many consumers, which are collapsed by default
+// - cc=: provided APIs with few consumers
+func componentNeighborsView(r *http.Request, component *catalog.Component) diagramView {
+	opts := &svg.NeighborsViewOptions{
+		Expand:            parseRefs(r, svg.ParamExpand, catalog.KindAPI),
+		Collapse:          parseRefs(r, svg.ParamCollapse, catalog.KindAPI),
+		ExpandConsumers:   parseRefs(r, svg.ParamExpandConsumers, catalog.KindAPI),
+		CollapseConsumers: parseRefs(r, svg.ParamCollapseConsumers, catalog.KindAPI),
+	}
 	params := map[string]any{
 		// Shift-clicking an API is handled by its data-toggle, and shift-clicking
 		// anything else does nothing special.

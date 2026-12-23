@@ -153,8 +153,6 @@ func Load(st store.Store, configPath string) (*Bundle, error) {
 		return nil, fmt.Errorf("invalid configuration YAML in %q: %w", configPath, err)
 	}
 
-	bundle.SVG.ApplyDefaults()
-
 	configDir := path.Dir(configPath)
 	bundle.warnings = append(bundle.warnings, bundle.UI.loadTemplates(st, configDir)...)
 	bundle.Catalog.LoadStarlarkLinks(st, configDir)

@@ -93,7 +93,7 @@ func setupRepo(t *testing.T) *repo.Repository {
 func externalView(t *testing.T, opts *SystemViewOptions) (nodes map[string]bool, edges map[string]bool) {
 	t.Helper()
 	r := setupRepo(t)
-	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	renderer := NewRenderer(r, &mockRunner{}, Config{})
 
 	sysA := r.System(&catalog.Ref{Name: "sys-a"})
 	if sysA == nil {
@@ -169,7 +169,7 @@ func TestSystemExternalGraph_UnselectedSystemsAreLeftOut(t *testing.T) {
 func TestSystemInternalGraph_Topology(t *testing.T) {
 	r := setupRepo(t)
 	runner := &mockRunner{}
-	cfg := DefaultConfig()
+	cfg := Config{}
 	renderer := NewRenderer(r, runner, cfg)
 
 	sysA := r.System(&catalog.Ref{Name: "sys-a"})
@@ -206,7 +206,7 @@ func TestSystemInternalGraph_Topology(t *testing.T) {
 // diagram is of.
 func TestSystemExternalGraph_APITooltipNamesOtherSystem(t *testing.T) {
 	r := setupRepo(t)
-	res, err := NewRenderer(r, &mockRunner{}, DefaultConfig()).SystemExternalGraph(
+	res, err := NewRenderer(r, &mockRunner{}, Config{}).SystemExternalGraph(
 		context.Background(), r.System(&catalog.Ref{Name: "sys-a"}), NewSystemViewOptions(nil, DetailAPIs))
 	if err != nil {
 		t.Fatal(err)
@@ -224,7 +224,7 @@ func TestSystemExternalGraph_APITooltipNamesOtherSystem(t *testing.T) {
 // have outgoing or incoming relationships with in their tooltips.
 func TestSystemInternalGraph_OtherSystems(t *testing.T) {
 	r := setupRepo(t)
-	renderer := NewRenderer(r, &mockRunner{}, DefaultConfig())
+	renderer := NewRenderer(r, &mockRunner{}, Config{})
 	for _, tc := range []struct {
 		system, node string
 		want         dot.TooltipRow
@@ -276,7 +276,7 @@ func internalRepo(t *testing.T) (*repo.Repository, *catalog.System) {
 func TestSystemInternalGraph_HideEdgeLabels(t *testing.T) {
 	r, sys := internalRepo(t)
 	runner := &mockRunner{}
-	renderer := NewRenderer(r, runner, DefaultConfig())
+	renderer := NewRenderer(r, runner, Config{})
 
 	if _, err := renderer.SystemInternalGraph(context.Background(), sys, nil); err != nil {
 		t.Fatal(err)
@@ -312,7 +312,7 @@ func TestSystemInternalGraph_HideEdgeLabels(t *testing.T) {
 func TestSystemInternalGraph_Hidden(t *testing.T) {
 	r, sys := internalRepo(t)
 	runner := &mockRunner{}
-	renderer := NewRenderer(r, runner, DefaultConfig())
+	renderer := NewRenderer(r, runner, Config{})
 
 	res, err := renderer.SystemInternalGraph(context.Background(), sys, &SystemInternalViewOptions{
 		Hidden: []*catalog.Ref{catalog.MustParseRef("api:api")},
@@ -374,7 +374,7 @@ func TestSystemInternalGraph_InternalViewAnnotation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := NewRenderer(r, &mockRunner{}, DefaultConfig()).SystemInternalGraph(context.Background(), sys, nil)
+	res, err := NewRenderer(r, &mockRunner{}, Config{}).SystemInternalGraph(context.Background(), sys, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +441,7 @@ func TestSystemInternalGraph_InternalViewAnnotation(t *testing.T) {
 func TestComponentGraph_Topology(t *testing.T) {
 	r := setupRepo(t)
 	runner := &mockRunner{}
-	cfg := DefaultConfig()
+	cfg := Config{}
 	renderer := NewRenderer(r, runner, cfg)
 
 	compA := r.Component(&catalog.Ref{Name: "comp-a"})
@@ -541,7 +541,7 @@ func setupRepoWithProviders(t *testing.T) *repo.Repository {
 func TestComponentGraph_ExpandedAPIs(t *testing.T) {
 	r := setupRepoWithProviders(t)
 	runner := &mockRunner{}
-	cfg := DefaultConfig()
+	cfg := Config{}
 	renderer := NewRenderer(r, runner, cfg)
 	compA := r.Component(&catalog.Ref{Name: "comp-a"})
 
@@ -609,7 +609,7 @@ func TestComponentGraph_ExpandedAPIs(t *testing.T) {
 func TestGraph_Topology(t *testing.T) {
 	r := setupRepo(t)
 	runner := &mockRunner{}
-	cfg := DefaultConfig()
+	cfg := Config{}
 	renderer := NewRenderer(r, runner, cfg)
 
 	domA := r.Domain(&catalog.Ref{Kind: catalog.KindDomain, Name: "dom-a"})
@@ -694,7 +694,7 @@ func clusterOrder(dotSource string) []string {
 func TestGraphClustersAreDeterministic(t *testing.T) {
 	r := flightsRepo(t)
 	runner := &mockRunner{}
-	renderer := NewRenderer(r, runner, DefaultConfig())
+	renderer := NewRenderer(r, runner, Config{})
 
 	// Components spread over four systems, so there are four clusters to order.
 	var entities []catalog.Entity

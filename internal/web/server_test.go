@@ -378,6 +378,42 @@ func TestComponentDetail_NeighborsToggle(t *testing.T) {
 	}
 }
 
+// The limits come from swcat.yml, and the diagram names the param that undoes
+// what they collapse.
+func TestComponentDetail_NeighborLimitsFromConfig(t *testing.T) {
+	catalogYAML, err := os.ReadFile("../../testdata/neighbors/catalog/neighbors.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := writeCatalogFixture(t, map[string]string{
+		"catalog/neighbors.yml": string(catalogYAML),
+		"swcat.yml":             "svg:\n  neighborsMaxProviders: 4\n  neighborsMaxConsumers: 1\n",
+	})
+	h := newTestServer(t, store.NewDiskStore(dir)).Handler()
+	const (
+		wide4         = `<g id="component:wide-4"`
+		widePort      = `data-api="api:wide-api" data-toggle="collapse">`
+		consumersPile = `class="node summary-node" data-api="api:hub-api" data-toggle="ec">`
+		ownPort       = `class="api-port" data-api="api:hub-api" data-toggle="ec">`
+	)
+	for query, pile := range map[string]bool{"": true, "&ec=api:hub-api": false} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/ui/components/hub?view=neighbors"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %q: status = %d", query, rr.Code)
+		}
+		body := rr.Body.String()
+		for _, want := range []string{wide4, widePort, ownPort} {
+			if !strings.Contains(body, want) {
+				t.Errorf("GET %q lacks %s", query, want)
+			}
+		}
+		if got := strings.Contains(body, consumersPile); got != pile {
+			t.Errorf("GET %q: consumers collapsed = %t, want %t", query, got, pile)
+		}
+	}
+}
+
 // A param one view ignores must not make it render and cache the same diagram
 // again: the internal view ignores s= and detail=.
 func TestSystemDetail_CacheKeyHasOnlyParamsTheViewUses(t *testing.T) {

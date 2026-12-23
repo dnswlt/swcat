@@ -781,7 +781,7 @@ func (s *Server) serveComponent(w http.ResponseWriter, r *http.Request, componen
 
 	var view diagramView
 	if r.URL.Query().Get("view") == "neighbors" {
-		view = componentNeighborsView(r, data.repo, component)
+		view = componentNeighborsView(r, component)
 	} else {
 		view = componentDetailsView(r, component)
 	}

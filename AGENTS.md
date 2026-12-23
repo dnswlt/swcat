@@ -112,24 +112,11 @@ them, linked.
 
 A component's **neighbors** view (`?view=neighbors`, `internal/sysview/neighbors.go`)
 trades API uniqueness for a diagram without crossings: an API is not a box but a
-numbered port on its provider, repeated for every line that uses it. That is why
-ports have ids of their own, and why it draws one line per API rather than one
-arrow per direction: the number tells them apart. Entities that use the component
-are on the left, those it uses on the right. Lines cannot cross because ports
-follow the order of the neighbors and all curves share the same control points
-horizontally; keep both when changing it. A port marks the end that provides the
-API. Where there is none, an arrowhead marks the end that is used: on the dashed
-line of a `dependsOn`, and on the solid one to an API drawn as a box, which is
-one that nothing in the catalog provides.
-
-A consumed API with more than `svg.MaxProviders` providers is collapsed: a stack
-of boxes stands for its providers. Consumers of a provided API are not, since a
-change affects them. A component behind a collapsed API is still drawn if it is
-connected otherwise, but only with those links. The params `expand=`,
-`collapse=` and `cc=` list only what deviates from that default. The server
-decides which one applies to an API and says so in `data-toggle` on its port or
-box, so the frontend needs no knowledge of the rule. The details view stays the
-default, so links from before the tabs existed keep showing what they did.
+numbered port on its provider, repeated for every line that uses it. Lines cannot
+cross because ports follow the order of the neighbors and all curves share the
+same control points horizontally; keep both when changing it. APIs with many
+providers or consumers are collapsed; the server names the param that toggles one
+in `data-toggle`, so the frontend needs no knowledge of the rule.
 
 ## Conventions
 

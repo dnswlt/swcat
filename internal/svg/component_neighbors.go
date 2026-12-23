@@ -10,65 +10,49 @@ import (
 
 	"github.com/dnswlt/swcat/internal/catalog"
 	"github.com/dnswlt/swcat/internal/dot"
-	"github.com/dnswlt/swcat/internal/repo"
 	"github.com/dnswlt/swcat/internal/sysview"
 )
 
-// MaxProviders is the number of providers up to which the neighbors view draws
-// the providers of a consumed API. An API with more is collapsed: a single box
-// takes their place. Whoever consumes an API depends on the API rather
-// than on which of its many providers answers.
-//
-// The consumers of a provided API are never collapsed by default, however many
-// there are: they are who a change of the component affects.
-const MaxProviders = 3
-
 // The URL params that hold what a neighbors view shows other than by default.
-// Each lists APIs. Which one applies depends on the default, so that listing an
-// API always reverses it, and a link only holds what somebody chose.
+// Each lists APIs. By default, an API with many providers or consumers (see
+// Config.NeighborsMaxProviders and NeighborsMaxConsumers) is collapsed: a single
+// box takes their place. The params name what somebody chose rather than reverse
+// the default, so a link does not change its meaning when an API gets one more
+// consumer.
 const (
 	ParamExpand            = "expand"   // draw the providers of a consumed API that has many
 	ParamCollapse          = "collapse" // do not draw those of one that has few
-	ParamCollapseConsumers = "cc"       // do not draw the consumers of a provided API
+	ParamExpandConsumers   = "ec"       // draw the consumers of a provided API that has many
+	ParamCollapseConsumers = "cc"       // do not draw those of one that has few
 )
 
-// NeighborsViewOptions configures the neighbors view of a component.
+// NeighborsViewOptions configures the neighbors view of a component. It lists
+// the APIs of the params above. Refs that change nothing are ignored.
 type NeighborsViewOptions struct {
-	// CollapseProviders are the consumed APIs whose providers are drawn as one box.
-	CollapseProviders []*catalog.Ref
-	// CollapseConsumers are the provided APIs whose consumers are drawn as one box.
-	CollapseConsumers []*catalog.Ref
+	Expand, Collapse                   []*catalog.Ref // consumed APIs
+	ExpandConsumers, CollapseConsumers []*catalog.Ref // provided APIs
 }
 
-// NewNeighborsViewOptions determines what the neighbors view of c collapses,
-// given the APIs listed in the view's params. Refs that change nothing are
-// ignored, so equal options mean equal diagrams.
-func NewNeighborsViewOptions(r *repo.Repository, c *catalog.Component, expand, collapse, collapseConsumers []*catalog.Ref) *NeighborsViewOptions {
-	contains := func(refs []*catalog.Ref, ref *catalog.Ref) bool {
-		return slices.ContainsFunc(refs, ref.Equal)
+// isCollapsed reports whether one box takes the place of the n providers or
+// consumers of an API, of which up to limit are drawn by default.
+func isCollapsed(api *catalog.Ref, n, limit int, expand, collapse []*catalog.Ref) bool {
+	if n > limit {
+		return !slices.ContainsFunc(expand, api.Equal)
 	}
-	opts := &NeighborsViewOptions{}
-	for _, a := range c.Spec.ConsumesAPIs {
-		api := r.API(a.Ref)
-		if api == nil {
-			continue
-		}
-		n := len(othersThan(c, api.GetProviders()))
-		collapsed := contains(collapse, a.Ref)
-		if n > MaxProviders {
-			collapsed = !contains(expand, a.Ref)
-		}
-		if n > 0 && collapsed {
-			opts.CollapseProviders = append(opts.CollapseProviders, a.Ref)
-		}
+	return n > 0 && slices.ContainsFunc(collapse, api.Equal)
+}
+
+// collapseToggle returns the param that changes what isCollapsed says for an API,
+// or "" if there is nothing to collapse.
+func collapseToggle(n, limit int, expand, collapse string) string {
+	switch {
+	case n == 0:
+		return ""
+	case n > limit:
+		return expand
+	default:
+		return collapse
 	}
-	for _, a := range c.Spec.ProvidesAPIs {
-		api := r.API(a.Ref)
-		if api != nil && contains(collapseConsumers, a.Ref) && len(othersThan(c, api.GetConsumers())) > 0 {
-			opts.CollapseConsumers = append(opts.CollapseConsumers, a.Ref)
-		}
-	}
-	return opts
 }
 
 // refsTo returns those of refs that are to the given entity.
@@ -96,23 +80,15 @@ func othersThan(c *catalog.Component, refs []*catalog.LabelRef) []*catalog.Label
 
 // providersToggle returns the param that expands or collapses the providers of
 // an API consumed by c.
-func providersToggle(c *catalog.Component, api *catalog.API) string {
-	switch n := len(othersThan(c, api.GetProviders())); {
-	case n == 0:
-		return ""
-	case n > MaxProviders:
-		return ParamExpand
-	default:
-		return ParamCollapse
-	}
+func (r *render) providersToggle(c *catalog.Component, api *catalog.API) string {
+	n := len(othersThan(c, api.GetProviders()))
+	return collapseToggle(n, r.config.NeighborsMaxProviders, ParamExpand, ParamCollapse)
 }
 
 // consumersToggle does the same for the consumers of an API provided by c.
-func consumersToggle(c *catalog.Component, api *catalog.API) string {
-	if len(othersThan(c, api.GetConsumers())) == 0 {
-		return ""
-	}
-	return ParamCollapseConsumers
+func (r *render) consumersToggle(c *catalog.Component, api *catalog.API) string {
+	n := len(othersThan(c, api.GetConsumers()))
+	return collapseToggle(n, r.config.NeighborsMaxConsumers, ParamExpandConsumers, ParamCollapseConsumers)
 }
 
 // apiPortLabel returns the label of the n-th API of a diagram, counting from 0.
@@ -193,8 +169,6 @@ type componentNeighbors struct {
 // to c in another way, and then only for that.
 func (r *render) collectComponentNeighbors(c *catalog.Component, opts *NeighborsViewOptions) *componentNeighbors {
 	m := &componentNeighbors{focal: c}
-	collapsesProviders := refSet(opts.CollapseProviders)
-	collapsesConsumers := refSet(opts.CollapseConsumers)
 
 	number := map[string]int{} // API ref -> index in m.apis
 	addAPI := func(api *catalog.API) {
@@ -238,7 +212,7 @@ func (r *render) collectComponentNeighbors(c *catalog.Component, opts *Neighbors
 		}
 		addAPI(api)
 		provides := refsTo(c.Spec.ProvidesAPIs, a.Ref)
-		if collapsesConsumers[a.Ref.String()] {
+		if isCollapsed(a.Ref, len(consumers), r.config.NeighborsMaxConsumers, opts.ExpandConsumers, opts.CollapseConsumers) {
 			addCollapsed(neighborLink{api: api, toFocal: true, provides: provides}, consumers)
 			continue
 		}
@@ -263,7 +237,7 @@ func (r *render) collectComponentNeighbors(c *catalog.Component, opts *Neighbors
 		uses := refsTo(c.Spec.ConsumesAPIs, a.Ref)
 		providers := othersThan(c, api.GetProviders())
 		switch {
-		case collapsesProviders[a.Ref.String()]:
+		case isCollapsed(a.Ref, len(providers), r.config.NeighborsMaxProviders, opts.Expand, opts.Collapse):
 			addAPI(api)
 			addCollapsed(neighborLink{api: api, uses: uses}, providers)
 		case len(providers) > 0:
@@ -320,14 +294,6 @@ func (r *render) collectComponentNeighbors(c *catalog.Component, opts *Neighbors
 		}
 	}
 	return m
-}
-
-func refSet(refs []*catalog.Ref) map[string]bool {
-	set := map[string]bool{}
-	for _, ref := range refs {
-		set[ref.String()] = true
-	}
-	return set
 }
 
 // name returns what tooltips call the neighbor.
@@ -442,9 +408,9 @@ func (r *render) buildNeighborDiagram(m *componentNeighbors) (*sysview.NeighborD
 				}
 				b.meta.Edges[sl.ID] = r.neighborLinkInfo(m.focal, n, sn.Node, l)
 				if l.toFocal && l.api != nil {
-					sl.Port = port(l.api, consumersToggle(m.focal, l.api))
+					sl.Port = port(l.api, r.consumersToggle(m.focal, l.api))
 				} else if l.api != nil && !isAPI {
-					sl.Port = port(l.api, providersToggle(m.focal, l.api))
+					sl.Port = port(l.api, r.providersToggle(m.focal, l.api))
 				}
 				sn.Links = append(sn.Links, sl)
 			}
@@ -477,9 +443,9 @@ func (b *diagramBuilder) apiNode(api *catalog.API) *sysview.Node {
 // collapsed API. It looks like a stack of components, which is what they are.
 func (b *diagramBuilder) collapsedNode(focal *catalog.Component, n *componentNeighbor) *sysview.Node {
 	link := n.links[0]
-	toggle := providersToggle(focal, link.api)
+	toggle := b.providersToggle(focal, link.api)
 	if link.toFocal {
-		toggle = consumersToggle(focal, link.api)
+		toggle = b.consumersToggle(focal, link.api)
 	}
 	id := fmt.Sprintf("svg-summary-%d", len(b.meta.Summaries))
 	b.meta.Summaries[id] = &dot.SummaryInfo{Tooltip: dot.Tooltip{
@@ -566,7 +532,8 @@ func (r *render) neighborLinkInfo(focal *catalog.Component, n *componentNeighbor
 // ComponentNeighborsGraph generates an SVG of the components and resources that
 // are directly connected to a component, those that use it on the left and
 // those it uses on the right. APIs are not boxes but numbered ports on the
-// component that provides them. opts says which of them are collapsed.
+// component that provides them. opts says which of them are collapsed other than
+// by default.
 //
 // Like the external views, it is laid out in process (see internal/sysview).
 func (r *Renderer) ComponentNeighborsGraph(_ context.Context, component *catalog.Component, opts *NeighborsViewOptions) (*Result, error) {

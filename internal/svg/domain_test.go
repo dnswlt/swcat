@@ -31,7 +31,7 @@ func domainView(t *testing.T, opts *DomainViewOptions) (nodes, edges map[string]
 	if dom == nil {
 		t.Fatal("domain flights not found")
 	}
-	res, err := NewRenderer(r, nil, DefaultConfig()).
+	res, err := NewRenderer(r, nil, Config{}).
 		DomainExternalGraph(context.Background(), dom, opts)
 	if err != nil {
 		t.Fatalf("DomainExternalGraph failed: %v", err)
@@ -110,7 +110,7 @@ func TestDomainInternalGraph(t *testing.T) {
 	r := flightsRepo(t)
 	dom := r.Domain(&catalog.Ref{Name: "flights"})
 	runner := &mockRunner{}
-	if _, err := NewRenderer(r, runner, DefaultConfig()).
+	if _, err := NewRenderer(r, runner, Config{}).
 		DomainInternalGraph(context.Background(), dom); err != nil {
 		t.Fatalf("DomainInternalGraph failed: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestDomainInternalGraph_InternalViewAnnotation(t *testing.T) {
 			tickets := r.System(&catalog.Ref{Name: "flights-tickets"})
 			tickets.Metadata.Annotations = map[string]string{catalog.AnnotInternalView: tc.mode}
 			runner := &mockRunner{}
-			res, err := NewRenderer(r, runner, DefaultConfig()).DomainInternalGraph(context.Background(), dom)
+			res, err := NewRenderer(r, runner, Config{}).DomainInternalGraph(context.Background(), dom)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -180,7 +180,7 @@ func TestDomainInternalGraph_InternalViewAnnotation(t *testing.T) {
 func TestDomainExternalGraphIsDeterministic(t *testing.T) {
 	r := flightsRepo(t)
 	dom := r.Domain(&catalog.Ref{Name: "flights"})
-	renderer := NewRenderer(r, nil, DefaultConfig())
+	renderer := NewRenderer(r, nil, Config{})
 
 	var first string
 	for i := range 8 {
@@ -203,7 +203,7 @@ func TestDomainInternalGraphIsDeterministic(t *testing.T) {
 	r := flightsRepo(t)
 	dom := r.Domain(&catalog.Ref{Name: "flights"})
 	runner := &mockRunner{}
-	renderer := NewRenderer(r, runner, DefaultConfig())
+	renderer := NewRenderer(r, runner, Config{})
 
 	var first string
 	for i := range 8 {
@@ -225,7 +225,7 @@ func TestDomainInternalGraphIsDeterministic(t *testing.T) {
 func TestDomainArrowsAggregatePerBoxPair(t *testing.T) {
 	r := flightsRepo(t)
 	dom := r.Domain(&catalog.Ref{Name: "flights"})
-	res, err := NewRenderer(r, nil, DefaultConfig()).
+	res, err := NewRenderer(r, nil, Config{}).
 		DomainExternalGraph(context.Background(), dom, NewDomainViewOptions(nil, DetailDomains))
 	if err != nil {
 		t.Fatalf("DomainExternalGraph failed: %v", err)
