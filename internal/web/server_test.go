@@ -287,7 +287,7 @@ func TestComponentDetail_NeighborsView(t *testing.T) {
 	}
 
 	// Clicking a port opens its API, which is not a node of the diagram.
-	meta := relationshipsMeta(t, body)
+	meta := relationshipsSidecar(t, body)
 	if len(meta.Ports) == 0 {
 		t.Fatal("sidecar has no ports")
 	}
@@ -307,7 +307,7 @@ func TestComponentDetail_NeighborsView(t *testing.T) {
 			t.Errorf("neighbors view: route for %s = %q, want %q", ref, got, want)
 		}
 	}
-	details := relationshipsMeta(t, get("?e=api:own-api"))
+	details := relationshipsSidecar(t, get("?e=api:own-api"))
 	if got, want := details.Routes.Entities["component:consumer"], "/ui/components/consumer"; got != want {
 		t.Errorf("details view: route for consumer = %q, want %q", got, want)
 	}
@@ -358,7 +358,7 @@ func TestComponentDetail_NeighborsToggle(t *testing.T) {
 			}
 		}
 		// Collapsed components are linked from the tooltips that list them.
-		if meta := relationshipsMeta(t, body); meta.Routes.Entities["component:wide-2"] == "" {
+		if meta := relationshipsSidecar(t, body); meta.Routes.Entities["component:wide-2"] == "" {
 			t.Errorf("GET %q: no route for wide-2", tc.query)
 		}
 	}
@@ -1451,17 +1451,17 @@ func TestCommentStoreFailureIsNotAQueryError(t *testing.T) {
 	}
 }
 
-// relationshipsMeta extracts the diagram's JSON sidecar from a page.
-func relationshipsMeta(t *testing.T, html string) svgMetadata {
+// relationshipsSidecar extracts the diagram's JSON sidecar from a page.
+func relationshipsSidecar(t *testing.T, html string) svgSidecar {
 	t.Helper()
-	const open = `id="relationships-svg-meta"`
+	const open = `id="relationships-svg-sidecar"`
 	i := strings.Index(html, open)
 	if i < 0 {
-		t.Fatal("page has no relationships-svg-meta")
+		t.Fatal("page has no relationships-svg-sidecar")
 	}
 	start := i + strings.Index(html[i:], ">") + 1
 	end := start + strings.Index(html[start:], "</script>")
-	var meta svgMetadata
+	var meta svgSidecar
 	if err := json.Unmarshal([]byte(html[start:end]), &meta); err != nil {
 		t.Fatalf("cannot parse sidecar: %v", err)
 	}
@@ -1478,7 +1478,7 @@ func TestTooltipEntitiesHaveRoutes(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
 	}
-	meta := relationshipsMeta(t, rr.Body.String())
+	meta := relationshipsSidecar(t, rr.Body.String())
 
 	want := map[string]string{
 		"api:b-api":         "/ui/apis/b-api",
@@ -1517,11 +1517,11 @@ func TestTooltipRoutesKeepTheGitRef(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r = r.WithContext(context.WithValue(r.Context(), ctxRef, "feature/x"))
 
-	js, err := (&Server{}).svgMetadataJSON(r, meta, nil)
+	js, err := (&Server{}).svgSidecarJSON(r, meta, nil)
 	if err != nil {
-		t.Fatalf("svgMetadataJSON: %v", err)
+		t.Fatalf("svgSidecarJSON: %v", err)
 	}
-	var got svgMetadata
+	var got svgSidecar
 	if err := json.Unmarshal([]byte(js), &got); err != nil {
 		t.Fatalf("cannot parse: %v", err)
 	}
@@ -1545,7 +1545,7 @@ func TestNeighborRoutesKeepTheGitRef(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d", rr.Code)
 	}
-	meta := relationshipsMeta(t, rr.Body.String())
+	meta := relationshipsSidecar(t, rr.Body.String())
 	if got, want := meta.Routes.Entities["component:consumer"], "/ui/ref/v1.0/-/components/consumer?view=neighbors"; got != want {
 		t.Errorf("route = %q, want %q", got, want)
 	}

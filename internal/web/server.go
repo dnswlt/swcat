@@ -604,19 +604,19 @@ type svgRoutes struct {
 	Entities map[string]string `json:"entities"`
 }
 
-// svgMetadata is the struct that is rendered as JSON for SVG metadata
-// in HTML responses (embedded in a <script> tag).
-type svgMetadata struct {
+// svgSidecar is what the frontend needs to know about a diagram besides its SVG:
+// the metadata of the elements drawn, and where they link to. It is embedded as
+// JSON in a <script> tag of the page.
+type svgSidecar struct {
 	*dot.SVGGraphMetadata
 	Routes svgRoutes `json:"routes"`
 }
 
-// svgMetadataJSON builds the JSON SVG metadata object. This includes both the
-// given SVGGraphMetadata as well as "routes", i.e. the /ui URLs for all entities
-// contained in the graph or listed in its tooltips. linkViews names the view=
-// that links to entities of a kind open, for kinds that should not open in their
-// default view. It may be nil.
-func (s *Server) svgMetadataJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata, linkViews map[catalog.Kind]string) (template.JS, error) {
+// svgSidecarJSON builds the sidecar of a diagram from its metadata, adding the
+// routes: the /ui URLs of all entities drawn or listed in tooltips. linkViews
+// names the view= that links to entities of a kind open, for kinds that should
+// not open in their default view. It may be nil.
+func (s *Server) svgSidecarJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata, linkViews map[catalog.Kind]string) (template.JS, error) {
 	entities := make(map[string]string)
 	addRoute := func(refStr string) error {
 		if _, ok := entities[refStr]; ok {
@@ -663,15 +663,15 @@ func (s *Server) svgMetadataJSON(r *http.Request, svgMeta *dot.SVGGraphMetadata,
 			}
 		}
 	}
-	meta := svgMetadata{
+	sidecar := svgSidecar{
 		SVGGraphMetadata: svgMeta,
 		Routes: svgRoutes{
 			Entities: entities,
 		},
 	}
-	json, err := json.Marshal(meta)
+	json, err := json.Marshal(sidecar)
 	if err != nil {
-		return "", fmt.Errorf("cannot marshal svgMetadata: %v", err)
+		return "", fmt.Errorf("cannot marshal svgSidecar: %v", err)
 	}
 	return template.JS(json), nil
 }
@@ -752,7 +752,7 @@ func (s *Server) serveSystem(w http.ResponseWriter, r *http.Request, systemID st
 	s.setCustomContent(system, &data.config.UI, params)
 
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "svg-wrapper" {
-		// Only replace the SVG div. Trigger an svgUpdated event so the frontend can re-scan the SVG metadata JSON.
+		// Only replace the SVG div. Trigger an svgUpdated event so the frontend can re-read the sidecar.
 		w.Header().Set("HX-Trigger-After-Swap", "svgUpdated")
 		s.serveHTMLPage(w, r, "relationships_svg.html", params)
 		return
@@ -810,7 +810,7 @@ func (s *Server) serveComponent(w http.ResponseWriter, r *http.Request, componen
 	s.setCustomContent(component, &data.config.UI, params)
 
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "svg-wrapper" {
-		// Only replace the SVG div. Trigger an svgUpdated event so the frontend can re-scan the SVG metadata JSON.
+		// Only replace the SVG div. Trigger an svgUpdated event so the frontend can re-read the sidecar.
 		w.Header().Set("HX-Trigger-After-Swap", "svgUpdated")
 		s.serveHTMLPage(w, r, "relationships_svg.html", params)
 		return
@@ -886,10 +886,10 @@ func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request, apiID string) 
 		data.storeSVG(cacheKey, svgResult)
 	}
 	params["SVG"] = template.HTML(svgResult.SVG)
-	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata, nil)
+	params["SVGSidecarJSON"], err = s.svgSidecarJSON(r, svgResult.Metadata, nil)
 	if err != nil {
-		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
-		log.Printf("Failed to create metadata JSON: %v", err)
+		http.Error(w, "Failed to create diagram sidecar", http.StatusInternalServerError)
+		log.Printf("Failed to create diagram sidecar: %v", err)
 		return
 	}
 
@@ -971,10 +971,10 @@ func (s *Server) serveResource(w http.ResponseWriter, r *http.Request, resourceI
 		data.storeSVG(cacheKey, svgResult)
 	}
 	params["SVG"] = template.HTML(svgResult.SVG)
-	params["SVGMetadataJSON"], err = s.svgMetadataJSON(r, svgResult.Metadata, nil)
+	params["SVGSidecarJSON"], err = s.svgSidecarJSON(r, svgResult.Metadata, nil)
 	if err != nil {
-		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
-		log.Printf("Failed to create metadata JSON: %v", err)
+		http.Error(w, "Failed to create diagram sidecar", http.StatusInternalServerError)
+		log.Printf("Failed to create diagram sidecar: %v", err)
 		return
 	}
 	// Add link to graph explorer
@@ -1167,11 +1167,11 @@ func (s *Server) renderGraphSVG(r *http.Request, data *storeData, selectedEntiti
 
 	params["SVG"] = template.HTML(svgResult.SVG)
 	params["SystemsAsClusters"] = systemsAsClusters
-	svgMeta, err := s.svgMetadataJSON(r, svgResult.Metadata, nil)
+	sidecarJSON, err := s.svgSidecarJSON(r, svgResult.Metadata, nil)
 	if err != nil {
-		log.Printf("Failed to create metadata JSON: %v", err)
+		log.Printf("Failed to create diagram sidecar: %v", err)
 	} else {
-		params["SVGMetadataJSON"] = svgMeta
+		params["SVGSidecarJSON"] = sidecarJSON
 	}
 
 	return params

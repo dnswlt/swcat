@@ -125,13 +125,13 @@
     <div class="text-xs text-gray-500">{{ . }}</div>
     {{ end }}
 
-    <!-- SVG and its metadata JSON. data-shift-click names what shift-clicking
+    <!-- SVG and its JSON sidecar. data-shift-click names what shift-clicking
          an entity does, where that is decided by the view rather than the page. -->
     <div id="relationships-svg"{{ with .ShiftClickAction }} data-shift-click="{{ . }}"{{ end }}>
         {{ .SVG }}
     </div>
-    <script type="application/json" id="relationships-svg-meta">
-        {{ .SVGMetadataJSON }}
+    <script type="application/json" id="relationships-svg-sidecar">
+        {{ .SVGSidecarJSON }}
     </script>
 </div>
 {{ end }}

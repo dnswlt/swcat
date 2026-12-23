@@ -37,7 +37,7 @@ export function parseMetadata(text) {
 }
 
 function loadMetadata() {
-    const el = document.getElementById('relationships-svg-meta');
+    const el = document.getElementById('relationships-svg-sidecar');
     if (!el) {
         meta = emptyMeta();
         return;
@@ -45,7 +45,7 @@ function loadMetadata() {
     try {
         meta = parseMetadata(el.textContent);
     } catch (e) {
-        console.error('Failed to parse relationships metadata JSON:', e);
+        console.error('Failed to parse the diagram sidecar:', e);
         meta = emptyMeta();
     }
 }

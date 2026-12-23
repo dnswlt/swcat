@@ -61,7 +61,7 @@ the URL stays the single source of truth: see `onConfigRequest` in
 
 ## Diagrams
 
-Every view is an SVG plus a JSON sidecar (`#relationships-svg-meta`) holding
+Every view is an SVG plus a JSON sidecar (`#relationships-svg-sidecar`) holding
 labels, tooltips and URLs. The frontend looks elements up by id, so renderers
 must emit:
 

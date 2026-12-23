@@ -69,12 +69,12 @@
         </div>
     </div>
 
-    <!-- SVG and its metadata JSON. -->
+    <!-- SVG and its JSON sidecar. -->
     <div id="relationships-svg">
         {{ .SVG }}
     </div>
-    <script type="application/json" id="relationships-svg-meta">
-        {{ .SVGMetadataJSON }}
+    <script type="application/json" id="relationships-svg-sidecar">
+        {{ .SVGSidecarJSON }}
     </script>
     {{ end }}
 

@@ -123,13 +123,13 @@ func (s *Server) addDiagramView(w http.ResponseWriter, r *http.Request, data *st
 	}
 	params["SVGTabs"] = tabs
 	params["SVG"] = template.HTML(svgResult.SVG)
-	metaJSON, err := s.svgMetadataJSON(r, svgResult.Metadata, view.linkViews)
+	sidecarJSON, err := s.svgSidecarJSON(r, svgResult.Metadata, view.linkViews)
 	if err != nil {
-		http.Error(w, "Failed to create metadata JSON", http.StatusInternalServerError)
-		log.Printf("Failed to create metadata JSON: %v", err)
+		http.Error(w, "Failed to create diagram sidecar", http.StatusInternalServerError)
+		log.Printf("Failed to create diagram sidecar: %v", err)
 		return nil
 	}
-	params["SVGMetadataJSON"] = metaJSON
+	params["SVGSidecarJSON"] = sidecarJSON
 	return svgResult
 }
 
